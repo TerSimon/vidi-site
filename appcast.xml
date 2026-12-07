@@ -4,12 +4,12 @@
         <title>Vidi</title>
         <item>
             <title>2.4</title>
-            <pubDate>Mon, 07 Dec 2026 10:32:18 +0300</pubDate>
-            <sparkle:version>59</sparkle:version>
+            <pubDate>Mon, 07 Dec 2026 10:46:55 +0300</pubDate>
+            <sparkle:version>60</sparkle:version>
             <sparkle:shortVersionString>2.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://storage.yandexcloud.net/videviewergmd/Vidi-2.4.dmg" length="51882018" type="application/octet-stream" sparkle:edSignature="uY7UhIJB9S09LCHDRTbtS9QcbIX/g7JteCuRq5XgSzdCITnzp2vT8wxQZo1CkYTAC0n/+mougTDLEoT6YKfUDw=="/>
+            <enclosure url="https://storage.yandexcloud.net/videviewergmd/Vidi-2.4.dmg" length="51886415" type="application/octet-stream" sparkle:edSignature="yQ3gGVH7XezXMx7QmdDME+2GaxJcRsN6SYxW1SWJnbpodBcbXPi50oArEdbLjmST90XElLVYd4AuEGvn/hkGCA=="/>
         </item>
         <item>
             <title>2.3</title>
