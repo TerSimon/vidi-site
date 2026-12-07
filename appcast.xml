@@ -1,15 +1,15 @@
-<?xml version="1.0" standalone="yes"?>
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Vidi</title>
         <item>
             <title>2.4</title>
-            <pubDate>Sun, 06 Dec 2026 23:25:09 +0300</pubDate>
-            <sparkle:version>58</sparkle:version>
+            <pubDate>Mon, 07 Dec 2026 10:32:18 +0300</pubDate>
+            <sparkle:version>59</sparkle:version>
             <sparkle:shortVersionString>2.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://storage.yandexcloud.net/videviewergmd/Vidi-2.4.dmg" length="51922136" type="application/octet-stream" sparkle:edSignature="MDrZqlLjZyizGnlX+EXvb48hUkNaAkAsm6fjMEhDOpGM9XJLa8WwFQD6TSgS8Dwj/uP7M+/FhnexY5OEF75GBg=="/>
+            <enclosure url="https://storage.yandexcloud.net/videviewergmd/Vidi-2.4.dmg" length="51882018" type="application/octet-stream" sparkle:edSignature="uY7UhIJB9S09LCHDRTbtS9QcbIX/g7JteCuRq5XgSzdCITnzp2vT8wxQZo1CkYTAC0n/+mougTDLEoT6YKfUDw=="/>
         </item>
         <item>
             <title>2.3</title>
