@@ -6,7 +6,7 @@
 //
 // Память — главное ограничение телефона, поэтому распакованные данные идут не в
 // файловую систему, а в Sink. Он смотрит на первые 512 байт файла и решает:
-// DICOM и вложенные архивы собираются в один буфер заранее известного размера,
+// DICOM, документы и срезы NNT, вложенные архивы собираются в один буфер заранее известного размера,
 // всё остальное (программы-просмотрщики, их библиотеки) только считается и
 // выбрасывается по мере распаковки.
 //
@@ -25,7 +25,8 @@
 
 import './vendor/zip.min.js';
 import SevenZip from './vendor/7zz.es6.js';
-import { readDicomHeader } from './dicom.js?v=0.9.13';
+import { NNTDisks, nntKind } from './nnt.js?v=0.9.14';
+import { readDicomHeader } from './dicom.js?v=0.9.14';
 
 const zip = globalThis.zip;
 zip.configure({ useWebWorkers: false });
@@ -45,8 +46,12 @@ for (const name of ['instantiate', 'instantiateStreaming']) {
 }
 const lastWasmHeapMB = () => Math.round((lastWasmMemory?.buffer.byteLength ?? 0) / 1048576);
 const HEAD = 512;
+// В NNT один кадр до 4096² × 2 байт и служебные поля. Ограничиваем и
+// заявленный размер, и фактически распакованные данные отдельного файла.
+const MAX_NNT_FILE = 64 * 1024 * 1024;
 
 let stats;
+let disks;
 let lastPost = 0;
 
 function newStats() {
@@ -60,6 +65,7 @@ function newStats() {
     topDone: 0,
     warnings: 0,
     dicom: 0,
+    nnt: 0,
     dicomBytes: 0,
     truncated: 0,
     unreadable: 0,
@@ -125,12 +131,13 @@ function detect(head) {
   return 'unknown';
 }
 
-const isArchive = (kind) => kind !== 'dicom' && kind !== 'unknown';
+const isArchive = (kind) => kind !== 'dicom' && kind !== 'unknown' && !kind.startsWith('nnt-');
 
 // Приёмник одного распакованного файла. expected — размер из оглавления архива;
 // ему не доверяем вслепую: если данных приходит больше, переходим на куски.
 class Sink {
-  constructor(expected, keepArchives = true) {
+  constructor(expected, path, keepArchives = true) {
+    this.path = path;
     this.keepArchives = keepArchives;
     this.expected = Number.isFinite(expected) && expected > 0 ? expected : 0;
     this.head = new Uint8Array(HEAD);
@@ -156,6 +163,11 @@ class Sink {
     const from = this.size;
     this.size += data.length;
     if (!this.keep) return;
+    if (this.kind.startsWith('nnt-') && this.size > MAX_NNT_FILE) {
+      this.keep = false;
+      this.buffer = this.chunks = null;
+      return;
+    }
     if (this.buffer && this.size <= this.buffer.length) {
       this.buffer.set(data, from);
       return;
@@ -169,8 +181,10 @@ class Sink {
   }
 
   decide() {
-    this.kind = detect(this.head.subarray(0, this.headLen));
-    this.keep = this.kind === 'dicom' || (isArchive(this.kind) && this.keepArchives);
+    const head = this.head.subarray(0, this.headLen);
+    this.kind = nntKind(this.path, head) || detect(head);
+    this.keep = this.kind === 'dicom' || this.kind.startsWith('nnt-') || (isArchive(this.kind) && this.keepArchives);
+    if (this.kind.startsWith('nnt-') && this.expected > MAX_NNT_FILE) this.keep = false;
     if (!this.keep) return;
     if (this.expected >= this.headLen) {
       this.buffer = new Uint8Array(this.expected);
@@ -203,7 +217,8 @@ class Sink {
 
 // Учёт одного файла. Возвращает вложенный архив, чтобы разобрать его после
 // текущего: рекурсия внутри callMain 7-Zip невозможна.
-function account({ kind, size, bytes }) {
+function account({ kind, size, bytes }, archive, path) {
+  if (kind === 'unknown') disks.skipped(archive, path);
   if (size === 0) return null;
   stats.files++;
   stats.bytesOut += size;
@@ -212,6 +227,11 @@ function account({ kind, size, bytes }) {
   if (bytes) {
     stats.keptBytes += size;
     if (size > stats.largestKept) stats.largestKept = size;
+  }
+  if (kind.startsWith('nnt-')) {
+    if (kind === 'nnt-slice') stats.nnt++;
+    disks.add(archive, path, kind, bytes, placeNNT);
+    return null;
   }
   if (kind === 'dicom') {
     stats.dicom++;
@@ -422,8 +442,20 @@ function fillSlice(bytes, size) {
   tick();
 }
 
+// NNT хранит строки снизу вверх. Переворачиваем ДО прореживания,
+// столбцы остаются на месте. Нечётное смещение 0x15 прочтёт sourceView.
+function placeNNT(uid, slice, bytes, offset) {
+  if (!fill || uid !== fill.seriesUID || slice.columns !== fill.columns || slice.rows !== fill.rows) return;
+  const at = fill.index.get(slice.key);
+  if (at === undefined || at % fill.stepZ !== 0 || fill.placed.has(at)) return;
+  const src = sourceView(bytes, offset, slice.rows * slice.columns, false);
+  placeFrame(src, slice, at / fill.stepZ, true);
+  fill.placed.add(at);
+  fill.filled++;
+}
+
 /** Один кадр — в объём, с уменьшением и гистограммой. */
-function placeFrame(src, h, k) {
+function placeFrame(src, h, k, flipRows = false) {
   const { w, h: oh } = fill.out;
   const step = fill.stepXY;
   const out = fill.data;
@@ -432,7 +464,7 @@ function placeFrame(src, h, k) {
   const base = k * w * oh;
 
   for (let jo = 0; jo < oh; jo++) {
-    const row = (jo * step) * h.columns;
+    const row = (flipRows ? h.rows - 1 - jo * step : jo * step) * h.columns;
     const dst = base + jo * w;
     for (let io = 0; io < w; io++) {
       const v = src[row + io * step];
@@ -514,9 +546,10 @@ function studySummary() {
 }
 
 class SinkWriter extends zip.Writer {
+  constructor(path) { super(); this.path = path; }
   init(size) {
     super.init();
-    this.sink = new Sink(size);
+    this.sink = new Sink(size, this.path);
   }
   writeUint8Array(array) {
     this.sink.write(array);
@@ -527,6 +560,7 @@ class SinkWriter extends zip.Writer {
 }
 
 async function readZip(source, depth) {
+  const archive = ++disks.archive;
   const reader = source instanceof Uint8Array
     ? new zip.Uint8ArrayReader(source)
     : new zip.BlobReader(source);
@@ -537,12 +571,13 @@ async function readZip(source, depth) {
     for (const entry of entries) {
       if (entry.directory) continue;
       if (entry.encrypted) {
+        disks.skipped(archive, entry.filename);
         stats.encrypted++;
         if (depth === 0) stats.topDone++;
         continue;
       }
-      const result = await entry.getData(new SinkWriter(), { checkSignature: true });
-      const inner = account(result);
+      const result = await entry.getData(new SinkWriter(entry.filename), { checkSignature: true });
+      const inner = account(result, archive, entry.filename);
       tick();
       // Вложенный архив разбираем сразу: иначе все вложенные копились бы в памяти
       // до конца внешнего архива.
@@ -715,7 +750,7 @@ function interceptOutput(module, entries, keepArchives, onFile) {
     const writable = typeof flags === 'string' ? /[wa+]/.test(flags) : (flags & 3) !== 0;
     if (writable && stream.path?.startsWith('/out/') && FS.isFile(stream.node.mode)) {
       const entryPath = normalizePath(stream.path.slice('/out/'.length));
-      stream.vidiSink = new Sink(entries.get(entryPath)?.size, keepArchives(entryPath));
+      stream.vidiSink = new Sink(entries.get(entryPath)?.size, entryPath, keepArchives(entryPath));
     }
     return stream;
   };
@@ -803,12 +838,16 @@ async function readWith7z(source, depth, kind) {
 
   // Вложенный архив, которого нет в оглавлении, второй проход не найдёт —
   // такой держим в памяти сразу, как в простом варианте.
+  const archive = ++disks.archive;
+  for (const [path, entry] of entries) {
+    if (entry.encrypted || !entry.size) disks.skipped(archive, path);
+  }
   const laterPaths = [];
   const inMemory = [];
   const first = await newSevenZip();
   mountArchive(first, blob, name);
   interceptOutput(first, entries, (path) => !entries.has(path), (path, result) => {
-    const inner = account(result);
+    const inner = account(result, archive, path);
     if (inner) inMemory.push(inner);
     else if (isArchive(result.kind) && !entries.get(path)?.encrypted) laterPaths.push(path);
     // Отложенный вложенный архив засчитается, когда будет разобран.
@@ -862,6 +901,7 @@ async function readAny(source, depth) {
 self.onmessage = async ({ data }) => {
   stats = newStats();
   study = newStudy();
+  disks = new NNTDisks();
   fill = null;
   stats.archiveBytes = data.file.size;
   debugGc = data.debugGc === true;
@@ -869,6 +909,7 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.fill) startFill(data.fill);
     await readAny(data.file, 0);
+    stats.nnt = disks.finish(study, fill);
     if (fill) {
       const { data: volume, out, filled, skipped, histogram } = fill;
       const missing = out.d - filled;

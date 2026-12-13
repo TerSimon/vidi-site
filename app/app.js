@@ -12,8 +12,8 @@
 
 import {
   auth, activate, check, signOut, seat, storageWorks, SEAT_PING_MS, moduleTicket, moduleURL,
-} from './auth.js?v=0.9.13';
-import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=0.9.13';
+} from './auth.js?v=0.9.14';
+import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=0.9.14';
 
 /*
   Код просмотра НЕ лежит рядом файлом. Браузерная версия считает снимок сама,
@@ -43,7 +43,7 @@ async function loadViewer() {
   return V;
 }
 
-const VERSION = '0.9.13';
+const VERSION = '0.9.14';
 
 // ─── Мелкие помощники ──────────────────────────────────────────────────────
 
@@ -456,7 +456,7 @@ function showOpenProgress(stats) {
     bar.classList.remove('is-unknown');
     bar.style.width = Math.round(fraction * 100) + '%';
   }
-  $('open-found').textContent = String(stats.dicom ?? 0);
+  $('open-found').textContent = String((stats.dicom ?? 0) + (stats.nnt ?? 0));
   const sec = Math.round((stats.elapsedMs ?? 0) / 1000);
   $('open-time').textContent = sec + ' с';
 }
@@ -539,7 +539,7 @@ function showFoundStudy(found) {
   const date = studyDate(study.studyDate);
   // Служебные файлы с меткой DICOM (оглавление, проект просмотрщика) — не
   // снимки: иначе «снимков: 451» при серии из 450 выглядит потерей среза.
-  const total = found.stats.dicom - (found.stats.indexFiles ?? 0);
+  const total = found.stats.dicom - (found.stats.indexFiles ?? 0) + (found.stats.nnt ?? 0);
   $('study-sub').textContent = [date, 'снимков: ' + total].filter(Boolean).join(' · ');
 
   const list = $('series-list');

@@ -23,6 +23,13 @@ export class ArchiveError extends Error {
  * данных пациента в них нет.
  */
 function explain(reason) {
+  if (reason === 'nnt-invalid') {
+    return new ArchiveError('ARC-12',
+      'Не удалось прочитать срезы NNTViewer. Выберите полный архив диска или запросите в клинике экспорт в DICOM.');
+  }
+  if (reason === 'nnt-multiple') {
+    return new ArchiveError('ARC-13', 'В архиве несколько документов NNTViewer. Выберите архив одного исследования.');
+  }
   if (reason === 'unknown-format') {
     // Папку здесь не обещаем: выбрать её в браузере нельзя, а на телефоне
     // нельзя и подавно.
@@ -74,7 +81,7 @@ function runWorker(message, { onProgress, signal }, handle) {
     if (signal?.aborted) { reject(new ArchiveCancelled()); return; }
     let worker;
     try {
-      worker = new Worker(new URL('./archive/worker.js?v=0.9.13', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./archive/worker.js?v=0.9.14', import.meta.url), { type: 'module' });
     } catch (e) {
       reject(new ArchiveError('ARC-6', 'Браузер не смог запустить распаковку.'));
       return;
@@ -118,7 +125,7 @@ export function openArchive(file, { onProgress, signal } = {}) {
     // Служебные файлы с меткой DICOM (оглавление, проект просмотрщика) снимками
     // не считаются: архив из них одних — это архив без снимков, а не «снимки
     // есть, но не прочитались».
-    if (stats.dicom - (stats.indexFiles ?? 0) === 0) {
+    if (stats.dicom - (stats.indexFiles ?? 0) + (stats.nnt ?? 0) === 0) {
       // Пустой результат — не ошибка распаковки, и путать их нельзя:
       // врачу важно, снимков нет или архив не открылся.
       reject(stats.encrypted > 0
