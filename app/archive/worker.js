@@ -25,8 +25,8 @@
 
 import './vendor/zip.min.js';
 import SevenZip from './vendor/7zz.es6.js';
-import { NNTDisks, nntKind } from './nnt.js?v=0.9.14';
-import { readDicomHeader } from './dicom.js?v=0.9.14';
+import { NNTDisks, nntKind } from './nnt.js?v=0.9.16';
+import { readDicomHeader } from './dicom.js?v=0.9.16';
 
 const zip = globalThis.zip;
 zip.configure({ useWebWorkers: false });
@@ -564,7 +564,16 @@ async function readZip(source, depth) {
   const reader = source instanceof Uint8Array
     ? new zip.Uint8ArrayReader(source)
     : new zip.BlobReader(source);
-  const zipReader = new zip.ZipReader(reader, { checkSignature: true });
+  const zipReader = new zip.ZipReader(reader, {
+    checkSignature: true,
+    // Диски Windows встречаются с путями вида \Viewer\file. В памяти
+    // считаем их от корня ZIP. Проверка zip.js выполняется после этой
+    // нормализации и по-прежнему отвергает .., UNC и пути с буквой диска.
+    normalizeFilename(path) {
+      if (!/^\\[^\\/]/.test(path) || /[:\0]/.test(path)) return path;
+      return path.slice(1).replaceAll('\\', '/');
+    },
+  });
   try {
     const entries = await zipReader.getEntries();
     if (depth === 0) stats.entriesTotal = entries.filter((e) => !e.directory).length;
