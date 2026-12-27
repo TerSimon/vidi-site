@@ -3,6 +3,15 @@
     <channel>
         <title>Vidi</title>
         <item>
+            <title>2.5</title>
+            <pubDate>Sun, 27 Dec 2026 17:00:08 +0300</pubDate>
+            <sparkle:version>63</sparkle:version>
+            <sparkle:shortVersionString>2.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://storage.yandexcloud.net/videviewergmd/Vidi-2.5.dmg" length="57861172" type="application/octet-stream" sparkle:edSignature="wQ7GQ73oSTM1HqwJYuHd2d+GVQmR8Db3E8gXKTE2x7ul/aeLXivGCDH84ApuWNKQx/Vkv0AcuxfG+p4x6AtdDw=="/>
+        </item>
+        <item>
             <title>2.4</title>
             <pubDate>Mon, 07 Dec 2026 10:46:55 +0300</pubDate>
             <sparkle:version>60</sparkle:version>
