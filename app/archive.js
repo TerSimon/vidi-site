@@ -23,6 +23,10 @@ export class ArchiveError extends Error {
  * данных пациента в них нет.
  */
 function explain(reason) {
+  if (reason === 'jpeg-invalid') {
+    return new ArchiveError('ARC-14',
+      'Не удалось прочитать все кадры JPEG Lossless. Запросите в клинике DICOM без сжатия.');
+  }
   if (reason === 'nnt-invalid') {
     return new ArchiveError('ARC-12',
       'Не удалось прочитать срезы NNTViewer. Выберите полный архив диска или запросите в клинике экспорт в DICOM.');
@@ -81,7 +85,7 @@ function runWorker(message, { onProgress, signal }, handle) {
     if (signal?.aborted) { reject(new ArchiveCancelled()); return; }
     let worker;
     try {
-      worker = new Worker(new URL('./archive/worker.js?v=0.9.16', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./archive/worker.js?v=0.9.17', import.meta.url), { type: 'module' });
     } catch (e) {
       reject(new ArchiveError('ARC-6', 'Браузер не смог запустить распаковку.'));
       return;

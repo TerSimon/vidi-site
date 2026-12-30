@@ -13,7 +13,7 @@
 import {
   auth, activate, check, signOut, seat, storageWorks, SEAT_PING_MS, moduleTicket, moduleURL,
 } from './auth.js?v=0.9.16';
-import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=0.9.16';
+import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=0.9.17';
 
 /*
   Код просмотра НЕ лежит рядом файлом. Браузерная версия считает снимок сама,
@@ -43,7 +43,7 @@ async function loadViewer() {
   return V;
 }
 
-const VERSION = '0.9.16';
+const VERSION = '0.9.17';
 
 // ─── Мелкие помощники ──────────────────────────────────────────────────────
 
@@ -524,7 +524,7 @@ function seriesTitle(s) {
 /** Почему серию нельзя открыть. null — можно. */
 function seriesBlocker(s) {
   if (s.bitsAllocated !== 16) return 'Не объём КТ: ' + s.bitsAllocated + '-битные снимки.';
-  if (s.compressed) return 'Снимки сжаты — Vidi в браузере пока их не разбирает.';
+  if (s.compressed && !s.losslessCT) return 'Vidi в браузере пока не поддерживает этот тип сжатия снимков.';
   if (s.slices < 10) return 'Слишком мало срезов для объёма.';
   return null;
 }

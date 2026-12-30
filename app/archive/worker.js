@@ -26,6 +26,7 @@
 import './vendor/zip.min.js';
 import SevenZip from './vendor/7zz.es6.js';
 import { NNTDisks, nntKind } from './nnt.js?v=0.9.16';
+import { isLosslessCT, jpegFrames, decodeLossless } from './jpeg-lossless.js?v=0.9.17';
 import { readDicomHeader } from './dicom.js?v=0.9.16';
 
 const zip = globalThis.zip;
@@ -276,6 +277,10 @@ function handleDicom(bytes, size) {
   // идут и тревоги не вызывают.
   if (h.service) { stats.indexFiles++; return; }
 
+  // Даже у самого маленького кадра должен быть хотя бы один Item.
+  // Не разворачиваем заведомо неверную длину в миллионы записей описи.
+  if (h.compressed && h.frames > h.pixelLength / 8) { stats.unreadable++; return; }
+
   if (!study.patientName && h.patientName) study.patientName = h.patientName;
   if (!study.patientID && h.patientID) study.patientID = h.patientID;
   if (!study.studyDate && h.studyDate) study.studyDate = h.studyDate;
@@ -297,6 +302,7 @@ function handleDicom(bytes, size) {
       samples: h.samples,
       monochrome1: h.monochrome1,
       compressed: h.compressed,
+      losslessCT: true,
       transferSyntax: h.transferSyntax,
       pixelSpacing: h.pixelSpacing,
       sliceThickness: h.sliceThickness,
@@ -315,6 +321,10 @@ function handleDicom(bytes, size) {
     if (series.sops.has(h.sopUID)) { stats.duplicates++; return; }
     series.sops.add(h.sopUID);
   }
+
+  // Смешанную серию нельзя разрешить по первому удачному файлу.
+  series.compressed ||= h.compressed;
+  series.losslessCT &&= isLosslessCT(h);
 
   if (h.frames > 1) {
     // Enhanced CT: весь объём в одном файле. Каждый кадр — свой срез со своим
@@ -412,12 +422,25 @@ function fillSlice(bytes, size) {
   if (!h || h.service) return;
   if (h.seriesUID !== fill.seriesUID) return;
 
+  // Ошибка внутри FS.close была бы перехвачена 7-Zip и стала бы ARC-4.
+  // Запоминаем отказ до конца распаковки. Частичный объём не отдаём.
+  if (fill.jpegInvalid) return;
+  if (isLosslessCT(h)) {
+    fill.hasJPEG = true;
+    try {
+      fillJPEG(bytes, h);
+    } catch {
+      fill.jpegInvalid = true;
+    }
+    return;
+  }
+
   const frames = h.frames > 1 ? h.frames : 1;
   const frameBytes = h.rows * h.columns * 2;
   // pixelAt 0 — пикселей в файле не нашлось: читать с начала файла значило бы
   // положить в объём заголовок вместо снимка.
   const usable = h.rows === fill.rows && h.columns === fill.columns &&
-    h.bitsAllocated === 16 && h.samples === 1 && !h.encapsulated && h.pixelAt > 0;
+    h.bitsAllocated === 16 && h.samples === 1 && !h.compressed && !h.encapsulated && h.pixelAt > 0;
   // Сколько байт пикселей реально лежит в файле после начала элемента.
   const avail = Math.max(0, bytes.length - h.pixelAt);
 
@@ -440,6 +463,26 @@ function fillSlice(bytes, size) {
     fill.filled++;
   }
   tick();
+}
+
+// Повторно используем один буфер среза. Порядок, прореживание и
+// гистограмма остаются теми же, что у несжатого DICOM.
+function fillJPEG(bytes, h) {
+  if (h.rows !== fill.rows || h.columns !== fill.columns) throw new Error('jpeg-invalid');
+  const pixels = new Uint16Array(h.rows * h.columns);
+  let f = 0;
+  for (const frame of jpegFrames(bytes, h)) {
+    const at = fill.index.get(h.frames > 1 ? frameKey(h, f) : sliceKey(h));
+    f++;
+    if (at === undefined || fill.placed.has(at)) continue;
+    decodeLossless(frame, h, pixels);
+    if (at % fill.stepZ === 0) {
+      placeFrame(pixels, h, at / fill.stepZ);
+      fill.filled++;
+    }
+    fill.placed.add(at);
+    tick();
+  }
 }
 
 // NNT хранит строки снизу вверх. Переворачиваем ДО прореживания,
@@ -526,6 +569,7 @@ function studySummary() {
     slope: s.slope,
     intercept: s.intercept,
     compressed: s.compressed,
+    losslessCT: s.losslessCT,
     transferSyntax: s.transferSyntax,
     pixelSpacing: s.pixelSpacing,
     sliceThickness: s.sliceThickness,
@@ -922,6 +966,7 @@ self.onmessage = async ({ data }) => {
     if (fill) {
       const { data: volume, out, filled, skipped, histogram } = fill;
       const missing = out.d - filled;
+      if (fill.jpegInvalid || (fill.hasJPEG && missing)) throw new Error('jpeg-invalid');
       self.postMessage({
         type: 'volume',
         stats: { ...stats, elapsedMs: performance.now() - stats.startedAt },
