@@ -13,7 +13,7 @@
 import {
   auth, activate, check, signOut, seat, storageWorks, SEAT_PING_MS, moduleTicket, moduleURL,
 } from './auth.js?v=0.9.16';
-import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=0.9.17';
+import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=0.9.18';
 
 /*
   Код просмотра НЕ лежит рядом файлом. Браузерная версия считает снимок сама,
@@ -43,7 +43,7 @@ async function loadViewer() {
   return V;
 }
 
-const VERSION = '0.9.17';
+const VERSION = '0.9.18';
 
 // ─── Мелкие помощники ──────────────────────────────────────────────────────
 
@@ -523,8 +523,9 @@ function seriesTitle(s) {
 
 /** Почему серию нельзя открыть. null — можно. */
 function seriesBlocker(s) {
-  if (s.bitsAllocated !== 16) return 'Не объём КТ: ' + s.bitsAllocated + '-битные снимки.';
-  if (s.compressed && !s.losslessCT) return 'Vidi в браузере пока не поддерживает этот тип сжатия снимков.';
+  if (s.compressed && s.unsupported) return 'Vidi пока не поддерживает этот формат сжатых снимков.';
+  if (s.inconsistent) return 'У срезов разные размеры или параметры пикселей. Запросите исходную серию КТ.';
+  if (!s.compressed && s.bitsAllocated !== 16) return 'Не объём КТ: ' + s.bitsAllocated + '-битные снимки.';
   if (s.slices < 10) return 'Слишком мало срезов для объёма.';
   return null;
 }
@@ -560,7 +561,8 @@ function showFoundStudy(found) {
     const meta = document.createElement('div');
     meta.className = 'series-meta';
     const size = s.columns && s.rows ? s.columns + '×' + s.rows : '';
-    meta.textContent = [s.slices + ' ' + plural(s.slices, 'срез', 'среза', 'срезов'), size]
+    const lossy = s.lossy ? 'Сжатие с потерями' : s.mayBeLossy ? 'Возможно сжатие с потерями' : '';
+    meta.textContent = [s.slices + ' ' + plural(s.slices, 'срез', 'среза', 'срезов'), size, lossy]
       .filter(Boolean).join(' · ');
 
     item.append(name, meta);
@@ -652,7 +654,9 @@ async function runVolume(file, series) {
   try {
     const viewer = await loadViewer();
     const built = await viewer.showVolume(file, series, {
-      build: buildVolume,
+      build: (source, plan, options) => buildVolume(source, {
+        ...plan, codecs: series.codecs, compressed: series.compressed,
+      }, options),
       signal: abort.signal,
       onProgress: (done, total, stats) => {
         bar.style.width = Math.round(100 * done / Math.max(1, total)) + '%';

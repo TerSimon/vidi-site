@@ -26,8 +26,8 @@
 import './vendor/zip.min.js';
 import SevenZip from './vendor/7zz.es6.js';
 import { NNTDisks, nntKind } from './nnt.js?v=0.9.16';
-import { isLosslessCT, jpegFrames, decodeLossless } from './jpeg-lossless.js?v=0.9.17';
-import { readDicomHeader } from './dicom.js?v=0.9.16';
+import { codecFor, decodedFrames, loadCodecs, normalizeStored, prepareInflate } from './codecs.js?v=0.9.18';
+import { readDicomHeader } from './dicom.js?v=0.9.18';
 
 const zip = globalThis.zip;
 zip.configure({ useWebWorkers: false });
@@ -270,6 +270,9 @@ function handleDicom(bytes, size) {
   try {
     h = readDicomHeader(bytes);
   } catch (e) {
+    if (e?.message === 'codec-unavailable' || e?.message === 'compressed-invalid') {
+      study.readError = e.message;
+    }
     h = null;
   }
   if (!h) { stats.unreadable++; return; }
@@ -277,9 +280,12 @@ function handleDicom(bytes, size) {
   // идут и тревоги не вызывают.
   if (h.service) { stats.indexFiles++; return; }
 
-  // Даже у самого маленького кадра должен быть хотя бы один Item.
-  // Не разворачиваем заведомо неверную длину в миллионы записей описи.
-  if (h.compressed && h.frames > h.pixelLength / 8) { stats.unreadable++; return; }
+  // Не разворачиваем ошибочный Number of Frames в миллионы записей.
+  if (h.frames > 65536 || (h.encapsulated && h.frames > h.pixelLength / 8)) {
+    stats.unreadable++;
+    if (h.compressed) study.readError = 'compressed-invalid';
+    return;
+  }
 
   if (!study.patientName && h.patientName) study.patientName = h.patientName;
   if (!study.patientID && h.patientID) study.patientID = h.patientID;
@@ -302,7 +308,12 @@ function handleDicom(bytes, size) {
       samples: h.samples,
       monochrome1: h.monochrome1,
       compressed: h.compressed,
-      losslessCT: true,
+      bitsStored: h.bitsStored,
+      codecs: new Set(),
+      unsupported: false,
+      inconsistent: false,
+      lossy: false,
+      mayBeLossy: false,
       transferSyntax: h.transferSyntax,
       pixelSpacing: h.pixelSpacing,
       sliceThickness: h.sliceThickness,
@@ -324,7 +335,16 @@ function handleDicom(bytes, size) {
 
   // Смешанную серию нельзя разрешить по первому удачному файлу.
   series.compressed ||= h.compressed;
-  series.losslessCT &&= isLosslessCT(h);
+  const codec = codecFor(h);
+  series.unsupported ||= h.compressed && !codec;
+  series.lossy ||= h.lossy;
+  series.mayBeLossy ||= !!codec?.mayBeLossy;
+  if (codec?.module) series.codecs.add(codec.module);
+  series.inconsistent ||= !!h.inconsistent || h.columns !== series.columns || h.rows !== series.rows ||
+    h.bitsAllocated !== series.bitsAllocated || h.bitsStored !== series.bitsStored ||
+    h.signed !== series.signed || h.samples !== series.samples || h.monochrome1 !== series.monochrome1 ||
+    h.slope !== series.slope || h.intercept !== series.intercept ||
+    (!h.compressed && (h.encapsulated || h.bitsAllocated !== 16 || h.samples !== 1));
 
   if (h.frames > 1) {
     // Enhanced CT: весь объём в одном файле. Каждый кадр — свой срез со своим
@@ -420,17 +440,17 @@ function fillSlice(bytes, size) {
   let h;
   try { h = readDicomHeader(bytes); } catch (e) { h = null; }
   if (!h || h.service) return;
-  if (h.seriesUID !== fill.seriesUID) return;
+  if ((h.seriesUID || 'no-uid-' + stats.dicom) !== fill.seriesUID) return;
 
   // Ошибка внутри FS.close была бы перехвачена 7-Zip и стала бы ARC-4.
   // Запоминаем отказ до конца распаковки. Частичный объём не отдаём.
-  if (fill.jpegInvalid) return;
-  if (isLosslessCT(h)) {
-    fill.hasJPEG = true;
+  if (fill.readError) return;
+  if (h.compressed) {
+    fill.compressed = true;
     try {
-      fillJPEG(bytes, h);
-    } catch {
-      fill.jpegInvalid = true;
+      fillCompressed(bytes, h);
+    } catch (e) {
+      fill.readError = e?.message === 'codec-unavailable' ? 'codec-unavailable' : 'compressed-invalid';
     }
     return;
   }
@@ -449,16 +469,23 @@ function fillSlice(bytes, size) {
     if (at === undefined) { fill.skipped++; continue; }
     // Повтор того же среза: первый уже лёг, второй только затёр бы его собой.
     if (fill.placed.has(at)) continue;
+    const offset = f * frameBytes;
+    const have = Math.min(frameBytes, Math.max(0, avail - offset));
+    if (!usable || frameBytes - have > (fill.compressed ? 0 : SHORT_TOLERANCE)) {
+      fill.skipped++;
+      continue;
+    }
     if (at % fill.stepZ !== 0) { fill.placed.add(at); continue; }
     const k = at / fill.stepZ;
     if (k >= fill.out.d) continue;
 
-    const offset = f * frameBytes;
-    const have = Math.min(frameBytes, Math.max(0, avail - offset));
-    if (!usable || frameBytes - have > SHORT_TOLERANCE) { fill.skipped++; continue; }
-
-    placeFrame(sourceView(bytes, h.pixelAt + offset, h.rows * h.columns, h.bigEndian, have),
-      h, k);
+    let src = sourceView(bytes, h.pixelAt + offset, h.rows * h.columns, h.bigEndian, have);
+    // В смешанных сериях применяем одинаковое расширение знака ко всем кадрам.
+    if (fill.compressed && h.bitsStored > 0 && h.bitsStored < 16) {
+      src = src.slice();
+      normalizeStored(src, h);
+    }
+    placeFrame(src, h, k);
     fill.placed.add(at);
     fill.filled++;
   }
@@ -467,15 +494,13 @@ function fillSlice(bytes, size) {
 
 // Повторно используем один буфер среза. Порядок, прореживание и
 // гистограмма остаются теми же, что у несжатого DICOM.
-function fillJPEG(bytes, h) {
-  if (h.rows !== fill.rows || h.columns !== fill.columns) throw new Error('jpeg-invalid');
-  const pixels = new Uint16Array(h.rows * h.columns);
+function fillCompressed(bytes, h) {
+  if (h.rows !== fill.rows || h.columns !== fill.columns || h.inconsistent) throw new Error('compressed-invalid');
   let f = 0;
-  for (const frame of jpegFrames(bytes, h)) {
+  for (const pixels of decodedFrames(bytes, h, fill.modules)) {
     const at = fill.index.get(h.frames > 1 ? frameKey(h, f) : sliceKey(h));
     f++;
     if (at === undefined || fill.placed.has(at)) continue;
-    decodeLossless(frame, h, pixels);
     if (at % fill.stepZ === 0) {
       placeFrame(pixels, h, at / fill.stepZ);
       fill.filled++;
@@ -569,7 +594,11 @@ function studySummary() {
     slope: s.slope,
     intercept: s.intercept,
     compressed: s.compressed,
-    losslessCT: s.losslessCT,
+    codecs: [...(s.codecs ?? [])],
+    unsupported: s.unsupported,
+    inconsistent: s.compressed && s.inconsistent,
+    lossy: s.lossy,
+    mayBeLossy: s.mayBeLossy,
     transferSyntax: s.transferSyntax,
     pixelSpacing: s.pixelSpacing,
     sliceThickness: s.sliceThickness,
@@ -960,13 +989,25 @@ self.onmessage = async ({ data }) => {
   debugGc = data.debugGc === true;
   readAheadBytes = data.noReadAhead === true ? 0 : 16 * 1048576;
   try {
-    if (data.fill) startFill(data.fill);
+    // У Deflated Explicit VR LE сжат уже сам заголовок, поэтому маленький
+    // модуль DEFLATE нужен до описи. Модули изображений — только при сборке.
+    await prepareInflate();
+    if (data.fill) {
+      startFill(data.fill);
+      fill.modules = await loadCodecs(data.fill.codecs ?? []);
+    }
     await readAny(data.file, 0);
+    if (study.readError) throw new Error(study.readError);
     stats.nnt = disks.finish(study, fill);
     if (fill) {
       const { data: volume, out, filled, skipped, histogram } = fill;
       const missing = out.d - filled;
-      if (fill.jpegInvalid || (fill.hasJPEG && missing)) throw new Error('jpeg-invalid');
+      if (fill.readError) throw new Error(fill.readError);
+      // Сверяем и исходные срезы. При stepZ > 1 потеря нечётного кадра
+      // не всегда меняет количество показанных слоёв.
+      if (fill.compressed && (missing || fill.placed.size !== fill.slices)) {
+        throw new Error('compressed-invalid');
+      }
       self.postMessage({
         type: 'volume',
         stats: { ...stats, elapsedMs: performance.now() - stats.startedAt },

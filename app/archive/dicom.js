@@ -12,6 +12,8 @@
 //  пропускается как обычный.
 //
 
+import { readDeflatedHeader } from './deflate.js?v=0.9.18';
+
 const PREAMBLE = 128;
 
 // VR, у которых длина занимает 4 байта, а не 2 (после двух байт заполнения).
@@ -41,6 +43,7 @@ const SOP_DICOMDIR = '1.2.840.10008.1.3.10';
 
 const TS_IMPLICIT_LE = '1.2.840.10008.1.2';
 const TS_EXPLICIT_LE = '1.2.840.10008.1.2.1';
+const TS_DEFLATED = '1.2.840.10008.1.2.1.99';
 const TS_EXPLICIT_BE = '1.2.840.10008.1.2.2';
 
 /** Сжатие пикселей: в браузере их ещё предстоит раскодировать. */
@@ -355,6 +358,12 @@ function applyFunctionalGroups(out, shared, perFrame) {
     out.intercept = intercept;
   }
 
+  // Весь объём использует одну шкалу яркости. Разные коэффициенты
+  // отдельных кадров нельзя молча заменить коэффициентом первого.
+  if (perFrame && (perFrame.length !== out.frames || perFrame.some(g =>
+    (g.slope != null && g.slope !== out.slope) ||
+    (g.intercept != null && g.intercept !== out.intercept)))) out.inconsistent = true;
+
   if (perFrame && perFrame.length === out.frames &&
       perFrame.every((g) => Array.isArray(g.position) && g.position.every(Number.isFinite))) {
     out.framePositions = perFrame.map((g) => g.position);
@@ -380,18 +389,35 @@ export function readDicomHeader(bytes) {
   // от того, в каком синтаксисе лежит всё остальное.
   let transferSyntax = TS_IMPLICIT_LE;
   let mediaClass = '';
+  let metaEnd = 0;
   while (r.left >= 8) {
     const save = r.at;
     const el = readElement(r, true, true);
     if (!el || (el.tag >>> 16) !== 0x0002) { r.at = save; break; }
+    if (el.tag === tagOf(0x0002, 0x0000) && el.length === 4 && r.left >= 4) {
+      metaEnd = el.dataAt + 4 + r.view.getUint32(el.dataAt, true);
+    }
     if (el.tag === tagOf(0x0002, 0x0002)) mediaClass = r.ascii(el.length).replace(/\0+$/, '').trim();
     if (el.tag === tagOf(0x0002, 0x0010)) transferSyntax = r.ascii(el.length).replace(/\0+$/, '').trim();
     r.at = el.dataAt + el.length;
     if (r.at > bytes.length) return null;
+    // Начало DEFLATE может случайно выглядеть как следующий тег 0002.
+    if (transferSyntax === TS_DEFLATED && r.at === metaEnd) break;
   }
 
   if (mediaClass === SOP_DICOMDIR) return { directory: true, service: true };
 
+  if (transferSyntax === TS_DEFLATED) {
+    const h = readDeflatedHeader(bytes.subarray(r.at), chunk =>
+      readDataset(new Reader(chunk), transferSyntax, mediaClass));
+    if (h) h.deflatedAt = r.at;
+    return h;
+  }
+  return readDataset(r, transferSyntax, mediaClass);
+}
+
+function readDataset(r, transferSyntax, mediaClass) {
+  const bytes = r.bytes;
   const explicit = transferSyntax !== TS_IMPLICIT_LE;
   const le = transferSyntax !== TS_EXPLICIT_BE;
 
@@ -405,7 +431,8 @@ export function readDicomHeader(bytes) {
     seriesNumber: null, instanceNumber: null,
     rows: 0, columns: 0, frames: 1,
     bitsAllocated: 0, bitsStored: 0, signed: false,
-    samples: 1, monochrome1: false,
+    samples: 1, monochrome1: false, photometric: '', highBit: null,
+    modality: '', sopClass: mediaClass, lossy: false,
     pixelSpacing: null, sliceThickness: null,
     position: null, orientation: null,
     slope: 1, intercept: 0,
@@ -463,6 +490,8 @@ export function readDicomHeader(bytes) {
     switch (el.tag) {
       case tagOf(0x0008, 0x0005): charset = charsetLabel(r.ascii(el.length)); break;
       case tagOf(0x0008, 0x0008): out.imageType = r.ascii(el.length).toUpperCase(); break;
+      case tagOf(0x0008, 0x0016): out.sopClass = r.ascii(el.length).replace(/\0+$/, '').trim(); break;
+      case tagOf(0x0008, 0x0060): out.modality = r.ascii(el.length).trim().toUpperCase(); break;
       case tagOf(0x0008, 0x0018): out.sopUID = r.ascii(el.length).replace(/\0+$/, '').trim(); break;
       case tagOf(0x0008, 0x0020): out.studyDate = r.ascii(el.length).trim(); break;
       case tagOf(0x0008, 0x103e): out.seriesDescription = r.text(el.length, charset); break;
@@ -484,7 +513,10 @@ export function readDicomHeader(bytes) {
         break;
       }
       case tagOf(0x0028, 0x0002): out.samples = readUShort(r, el, le) ?? 1; break;
-      case tagOf(0x0028, 0x0004): out.monochrome1 = /MONOCHROME1/i.test(r.ascii(el.length)); break;
+      case tagOf(0x0028, 0x0004):
+        out.photometric = r.ascii(el.length).replace(/\0+$/, '').trim().toUpperCase();
+        out.monochrome1 = out.photometric === 'MONOCHROME1';
+        break;
       case tagOf(0x0028, 0x0008): out.frames = Math.max(1, Math.floor(numbers(r.ascii(el.length))[0] || 1)); break;
       case tagOf(0x0028, 0x0010): out.rows = readUShort(r, el, le) ?? 0; break;
       case tagOf(0x0028, 0x0011): out.columns = readUShort(r, el, le) ?? 0; break;
@@ -495,7 +527,16 @@ export function readDicomHeader(bytes) {
       }
       case tagOf(0x0028, 0x0100): out.bitsAllocated = readUShort(r, el, le) ?? 0; break;
       case tagOf(0x0028, 0x0101): out.bitsStored = readUShort(r, el, le) ?? 0; break;
-      case tagOf(0x0028, 0x0103): out.signed = (readUShort(r, el, le) ?? 0) === 1; break;
+      case tagOf(0x0028, 0x0102): out.highBit = readUShort(r, el, le) ?? -1; break;
+      case tagOf(0x0028, 0x0103): {
+        const repr = readUShort(r, el, le);
+        if (repr !== 0 && repr !== 1) out.inconsistent = true;
+        out.signed = repr === 1;
+        break;
+      }
+      case tagOf(0x0028, 0x2110): out.lossy = r.ascii(el.length).trim() === '01'; break;
+      case tagOf(0x7fe0, 0x0001): out.extendedOffsets = el; break;
+      case tagOf(0x7fe0, 0x0002): out.extendedLengths = el; break;
       case tagOf(0x0028, 0x1052): out.intercept = numbers(r.ascii(el.length))[0] ?? 0; break;
       case tagOf(0x0028, 0x1053): out.slope = numbers(r.ascii(el.length))[0] ?? 1; break;
       default: break;
@@ -511,6 +552,7 @@ export function readDicomHeader(bytes) {
     if (!broken && !out.pixelAt && !imageGroup) return { service: true };
     return null;
   }
+  out.isCT = out.modality === 'CT' || /^1\.2\.840\.10008\.5\.1\.4\.1\.1\.2(?:\.[12])?$/.test(out.sopClass);
   if (shared || perFrame) applyFunctionalGroups(out, shared, perFrame);
   return out;
 }
