@@ -1,5 +1,5 @@
 //
-//  Открытие архива КТ: запуск рабочего потока, ход работы и понятный отказ.
+//  Открытие архива, файла или папки КТ в отдельном потоке.
 //
 //  Сам разбор идёт в archive/worker.js — в отдельном потоке, иначе распаковка
 //  на 600 МБ держала бы экран неподвижным. Здесь только управление и перевод
@@ -18,14 +18,27 @@ export class ArchiveError extends Error {
   }
 }
 
+// Единый предел для системного выбора и обхода перетащенной папки.
+export const MAX_FOLDER_FILES = 65536;
+
 /**
  * Перевод причины отказа. Коды короткие, чтобы врач мог назвать их вслух;
  * данных пациента в них нет.
  */
-function explain(reason) {
+function explain(reason, folder = false) {
+  if (reason === 'folder-mixed') {
+    return new ArchiveError('ARC-16',
+      'Найдены снимки разных пациентов или исследований. Выберите файлы одного исследования.');
+  }
+  if (reason === 'folder-large') {
+    return new ArchiveError('ARC-17', 'Слишком много файлов. Выберите снимки одного исследования.');
+  }
+  if (reason === 'folder-read') {
+    return new ArchiveError('ARC-18', 'Не удалось прочитать файлы. Проверьте доступ и выберите их снова.');
+  }
   if (reason === 'compressed-invalid') {
     return new ArchiveError('ARC-14',
-      'Не удалось прочитать все кадры сжатой КТ. Проверьте целостность архива или запросите DICOM без сжатия.');
+      'Не удалось прочитать все кадры сжатой КТ. Проверьте целостность файлов или запросите DICOM без сжатия.');
   }
   if (reason === 'codec-unavailable') {
     return new ArchiveError('ARC-15',
@@ -33,14 +46,14 @@ function explain(reason) {
   }
   if (reason === 'nnt-invalid') {
     return new ArchiveError('ARC-12',
-      'Не удалось прочитать срезы NNTViewer. Выберите полный архив диска или запросите в клинике экспорт в DICOM.');
+      'Не удалось прочитать срезы NNTViewer. Выберите весь диск исследования или запросите в клинике экспорт в DICOM.');
   }
   if (reason === 'nnt-multiple') {
-    return new ArchiveError('ARC-13', 'В архиве несколько документов NNTViewer. Выберите архив одного исследования.');
+    return new ArchiveError('ARC-13', folder
+      ? 'Выбрано несколько документов NNTViewer. Выберите папку одного исследования.'
+      : 'В архиве несколько документов NNTViewer. Выберите архив одного исследования.');
   }
   if (reason === 'unknown-format') {
-    // Папку здесь не обещаем: выбрать её в браузере нельзя, а на телефоне
-    // нельзя и подавно.
     return new ArchiveError('ARC-1',
       'Не удалось распознать архив. Vidi открывает ZIP, RAR, 7z и файлы DICOM (.dcm).');
   }
@@ -54,7 +67,7 @@ function explain(reason) {
   if (reason.startsWith('7z:')) {
     return new ArchiveError('ARC-4', 'Архив повреждён или распакован не полностью.');
   }
-  return new ArchiveError('ARC-5', 'Не удалось открыть архив.');
+  return new ArchiveError('ARC-5', folder ? 'Не удалось открыть файлы.' : 'Не удалось открыть архив.');
 }
 
 /**
@@ -87,11 +100,21 @@ export class ArchiveCancelled extends Error {}
 function runWorker(message, { onProgress, signal }, handle) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new ArchiveCancelled()); return; }
+    const folder = Array.isArray(message.file);
+    if (folder) {
+      if (message.file.length > MAX_FOLDER_FILES) { reject(explain('folder-large')); return; }
+      // webkitRelativePath может потеряться при передаче File в Worker.
+      // Относительный путь нужен для связи документа NNT с его срезами.
+      message.file = message.file.map(item => {
+        const file = item.file ?? item;
+        return { file, path: item.path || file.webkitRelativePath || file.name };
+      });
+    }
     let worker;
     try {
-      worker = new Worker(new URL('./archive/worker.js?v=0.9.18', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./archive/worker.js?v=1.0', import.meta.url), { type: 'module' });
     } catch (e) {
-      reject(new ArchiveError('ARC-6', 'Браузер не смог запустить распаковку.'));
+      reject(new ArchiveError('ARC-6', 'Браузер не смог запустить чтение файлов.'));
       return;
     }
 
@@ -108,20 +131,26 @@ function runWorker(message, { onProgress, signal }, handle) {
 
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') { onProgress?.(data.stats, data.fill); return; }
-      if (data.type === 'failed') { finish(reject, explain(String(data.reason || ''))); return; }
+      if (data.type === 'failed') { finish(reject, explain(String(data.reason || ''), folder)); return; }
       handle(data, { resolve: (v) => finish(resolve, v), reject: (e) => finish(reject, e) });
     };
 
-    worker.onerror = () => finish(reject, new ArchiveError('ARC-9', 'Распаковка прервалась.'));
+    worker.onerror = worker.onmessageerror = () =>
+      finish(reject, new ArchiveError('ARC-9', folder ? 'Чтение файлов прервалось.' : 'Распаковка прервалась.'));
 
     // Файл уходит в поток ссылкой, не копией. Готовый объём поток возвращает
     // переносом буфера (см. worker.js), так что два объёма разом телефон не держит.
-    worker.postMessage(message);
+    try {
+      worker.postMessage(message);
+    } catch {
+      finish(reject, explain(folder ? 'folder-read' : 'exception'));
+    }
   });
 }
 
 /**
- * Первый проход: что лежит в архиве. Читаются только заголовки — пиксели
+ * Оба прохода получают один File, выбранные файлы или содержимое папки.
+ * Первый проход: опись снимков. Читаются только заголовки — пиксели
  * пролетают мимо, иначе распакованный архив остался бы в памяти целиком.
  * `onProgress(stats)` вызывается по ходу, примерно четыре раза в секунду.
  */
@@ -134,6 +163,10 @@ export function openArchive(file, { onProgress, signal } = {}) {
     // не считаются: архив из них одних — это архив без снимков, а не «снимки
     // есть, но не прочитались».
     if (stats.dicom - (stats.indexFiles ?? 0) + (stats.nnt ?? 0) === 0) {
+      if (stats.format === 'folder') {
+        reject(new ArchiveError('ARC-8', 'Снимки КТ не найдены. Выберите файлы DICOM или папку с ними.'));
+        return;
+      }
       // Пустой результат — не ошибка распаковки, и путать их нельзя:
       // врачу важно, снимков нет или архив не открылся.
       reject(stats.encrypted > 0
@@ -144,8 +177,9 @@ export function openArchive(file, { onProgress, signal } = {}) {
     if (!study?.series?.length) {
       // Снимки нашлись, но ни один заголовок не прочитался. Это другой
       // случай, чем пустой архив, и говорить о нём надо иначе.
-      reject(new ArchiveError('ARC-10',
-        'Снимки в архиве есть, но Vidi не смог их прочитать.'));
+      reject(new ArchiveError('ARC-10', stats.format === 'folder'
+        ? 'Vidi нашёл снимки, но не смог их прочитать.'
+        : 'Снимки в архиве есть, но Vidi не смог их прочитать.'));
       return;
     }
     resolve({ stats, study });

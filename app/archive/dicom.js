@@ -12,7 +12,7 @@
 //  пропускается как обычный.
 //
 
-import { readDeflatedHeader } from './deflate.js?v=0.9.18';
+import { readDeflatedHeader } from './deflate.js?v=1.0';
 
 const PREAMBLE = 128;
 

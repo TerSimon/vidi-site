@@ -12,8 +12,9 @@
 
 import {
   auth, activate, check, signOut, seat, storageWorks, SEAT_PING_MS, moduleTicket, moduleURL,
-} from './auth.js?v=0.9.16';
-import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=0.9.18';
+} from './auth.js?v=1.0';
+import { initStart, closeStartUI } from './start.js?v=1.0';
+import { openArchive, progressOf, ArchiveError, ArchiveCancelled, buildVolume } from './archive.js?v=1.0';
 
 /*
   Код просмотра НЕ лежит рядом файлом. Браузерная версия считает снимок сама,
@@ -30,7 +31,7 @@ async function loadViewer() {
   if (!ticket) throw new Error('module-denied');
   let mod;
   try {
-    mod = await import(moduleURL('viewer.js', ticket));
+    mod = await import(moduleURL('viewer-1-0.js', ticket));
   } catch (e) {
     // Билет выдан, а файл не дошёл: оборвалась связь или билет истёк на
     // медленном телефоне. Для врача это тот же отказ в доступе к просмотру,
@@ -43,7 +44,7 @@ async function loadViewer() {
   return V;
 }
 
-const VERSION = '0.9.18';
+const VERSION = '1.0';
 
 // ─── Мелкие помощники ──────────────────────────────────────────────────────
 
@@ -75,19 +76,47 @@ function formatDate(iso) {
 // ─── Ошибки ────────────────────────────────────────────────────────────────
 
 const errorSheet = $('error-sheet');
+const sheets = [$('seat-sheet'), errorSheet, $('help-sheet'), $('notes-sheet'), $('shortcuts-sheet'), $('replace-sheet')];
+let previousFocus;
+
+// У уведомления о занятом сеансе приоритет над ошибкой и справкой.
+// Пока окно открыто, Tab не должен переводить фокус на снимки под ним.
+function setSheet(sheet, show) {
+  if (sheet.hidden === !show) return;
+  const before = sheets.find(el => !el.hidden);
+  if (!before) {
+    // Safari может оставить фокус на снимке при клике по кнопке.
+    previousFocus = document.querySelector(`.info-btn[aria-controls="${sheet.id}"]`) ?? document.activeElement;
+  }
+  sheet.hidden = !show;
+  const top = sheets.find(el => !el.hidden);
+  if (before === top) return;
+  for (const screen of document.querySelectorAll('.screen')) screen.inert = !!top;
+  for (const el of sheets) el.inert = !el.hidden && el !== top;
+  if (top) {
+    (top.querySelector('.sheet-body') || top.querySelector('.sheet-card')).scrollTop = 0;
+    top.querySelector('button')?.focus({ preventScroll: true });
+  } else {
+    previousFocus?.focus({ preventScroll: true });
+    previousFocus = null;
+  }
+}
 
 /**
  * Показывает ошибку врачу. `code` — короткая метка для разговора с поддержкой,
  * `text` — что делать. Подробности остаются в консоли и никуда не отправляются.
  */
 function showError(code, text, detail) {
+  closeStartUI();
   $('error-code').textContent = code;
   $('error-text').textContent = text;
-  errorSheet.hidden = false;
+  $('error-heading').textContent = code.startsWith('ARC-') ? 'Ошибка открытия КТ'
+    : code.startsWith('VOL-') ? 'Ошибка просмотра' : 'Ошибка Vidi Web';
+  setSheet(errorSheet, true);
   if (detail) console.error(`[${code}]`, detail);
 }
 
-$('error-close').addEventListener('click', () => { errorSheet.hidden = true; });
+$('error-close').addEventListener('click', () => setSheet(errorSheet, false));
 
 // Необработанный сбой не должен выглядеть как «приложение зависло».
 window.addEventListener('error', (e) => {
@@ -112,9 +141,22 @@ const screens = {
 let current = 'boot';
 
 function showScreen(name) {
+  closeStartUI();
+  if (name !== 'viewer') {
+    setSheet($('shortcuts-sheet'), false);
+    closeReplacement();
+  }
+  if (name === 'blocked' || name === 'login') {
+    openAbort?.abort();
+    V?.clearVolume();
+    releaseStudy();
+    showHelp(false);
+    showNotes(false);
+  }
   current = name;
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
   if (name === 'viewer') V?.layoutViewer();
+  if (name === 'study') $('study-patient').focus({ preventScroll: true });
 }
 
 // ─── Проверка браузера ─────────────────────────────────────────────────────
@@ -132,19 +174,15 @@ function showScreen(name) {
  * страницы врачу придётся снова вводить почту и код.
  */
 function checkEnvironment() {
-  const rows = [];
   let blocking = null;
 
   const hasWasm = typeof WebAssembly === 'object' && typeof WebAssembly.instantiate === 'function';
-  rows.push(['Распаковка архивов', hasWasm]);
   if (!hasWasm) blocking = 'ENV-WASM';
 
   const hasWorker = typeof Worker === 'function';
-  rows.push(['Фоновая обработка', hasWorker]);
   if (!hasWorker && !blocking) blocking = 'ENV-WORKER';
 
   const hasFile = typeof File === 'function' && typeof FileReader === 'function' && typeof Blob === 'function';
-  rows.push(['Чтение файлов', hasFile]);
   if (!hasFile && !blocking) blocking = 'ENV-FILE';
 
   let gl = null;
@@ -156,12 +194,10 @@ function checkEnvironment() {
   } catch (e) {
     gl = null;
   }
-  rows.push(['Отрисовка снимка', !!gl]);
   if (!gl && !blocking) blocking = 'ENV-GL2';
 
   if (gl) {
     const enough = maxTex3D >= 512;
-    rows.push(['Объём для 3D', enough, enough ? 'до ' + maxTex3D : 'мало']);
     if (!enough && !blocking) blocking = 'ENV-TEX3D';
   }
 
@@ -173,26 +209,15 @@ function checkEnvironment() {
   }
 
   const canRemember = storageWorks();
-  rows.push(['Память входа', canRemember]);
   if (!canRemember && !blocking) blocking = 'ENV-STORE';
 
-  return { rows, blocking };
+  return blocking;
 }
 
+// Совместимость проверяем до входа. Показываем только причину блокировки.
 function renderEnvironment() {
-  const { rows, blocking } = checkEnvironment();
-  const dl = $('env-rows');
-  dl.textContent = '';
-
-  for (const [label, ok, value] of rows) {
-    const dt = document.createElement('dt');
-    dt.textContent = label;
-    const dd = document.createElement('dd');
-    dd.textContent = value ?? (ok ? 'есть' : 'нет');
-    dd.className = ok ? 'ok' : 'bad';
-    dl.append(dt, dd);
-  }
-
+  const blocking = checkEnvironment();
+  $('login-submit').disabled = !!blocking;
   const hint = $('env-hint');
   if (blocking === 'ENV-STORE') {
     // Отдельный текст: дело не в старом браузере, а в приватном окне или
@@ -200,11 +225,9 @@ function renderEnvironment() {
     // забудется и после перезагрузки понадобится повторный вход.
     hint.textContent = 'Браузер не сохраняет вход — обычно это приватное окно или запрет данных сайта. Откройте Vidi в обычном окне, иначе входить придётся заново каждый раз. Код ENV-STORE.';
     hint.hidden = false;
-    $('login-submit').disabled = true;
   } else if (blocking) {
     hint.textContent = 'Этот браузер не сможет открыть КТ. Обновите его или откройте Vidi в Safari либо Chrome. Код ' + blocking + '.';
     hint.hidden = false;
-    $('login-submit').disabled = true;
   } else {
     hint.hidden = true;
   }
@@ -218,6 +241,7 @@ const loginNotice = $('login-notice');
 
 loginForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if ($('login-submit').disabled) return;
   const email = $('login-email').value.trim().toLowerCase();
   const code = $('login-code').value.trim().toUpperCase();
 
@@ -233,6 +257,7 @@ loginForm.addEventListener('submit', async (e) => {
   setNotice(loginNotice, '');
 
   const r = await activate(email, code);
+  if (r.result === 'ok' || r.result === 'locked') loginForm.reset();
 
   btn.disabled = false;
   btn.textContent = 'Войти';
@@ -359,14 +384,15 @@ let seatSession = 0;
 const SEAT_FAILURES_BEFORE_RELEASE = 3;
 
 function showSeatTaken(holder) {
+  closeStartUI();
   seatTaken = true;
-  $('seat-text').textContent = 'Сейчас снимок открыт здесь: ' + holder + '.';
-  seatSheet.hidden = false;
+  $('seat-text').textContent = 'Текущий сеанс — ' + holder + '.';
+  setSheet(seatSheet, true);
 }
 
 function hideSeatTaken() {
   seatTaken = false;
-  seatSheet.hidden = true;
+  setSheet(seatSheet, false);
 }
 
 async function pingSeat({ claim = false } = {}) {
@@ -435,58 +461,91 @@ document.addEventListener('visibilitychange', () => {
 
 // ─── Открытие архива ───────────────────────────────────────────────────────
 
-const fileInput = $('file-input');
+initStart({
+  canOpen: () => current === 'start' && !seatTaken && errorSheet.hidden && !$('btn-signout').disabled,
+  canReplace: () => (current === 'study' || current === 'viewer') && !seatTaken &&
+    !screens[current].inert && $('pano-tone').hidden,
+  openFile(source, kind) {
+    if (current === 'viewer' && V.hasMarkup()) {
+      replacement = { source, kind };
+      setSheet($('replace-sheet'), true);
+    } else runOpen(source, kind);
+  },
+  onError: showError,
+});
 
-$('btn-open').addEventListener('click', () => fileInput.click());
-
-fileInput.addEventListener('change', () => {
-  const file = fileInput.files?.[0];
-  // Сбрасываем сразу: иначе повторный выбор того же файла не даёт события.
-  fileInput.value = '';
-  if (file) runOpen(file);
+let replacement = null;
+function closeReplacement() {
+  replacement = null;
+  setSheet($('replace-sheet'), false);
+}
+$('replace-cancel').addEventListener('click', closeReplacement);
+$('replace-open').addEventListener('click', () => {
+  if (!replacement) return;
+  const { source, kind } = replacement;
+  closeReplacement();
+  runOpen(source, kind);
 });
 
 function showOpenProgress(stats) {
   const fraction = progressOf(stats);
-  const bar = $('open-bar');
-  if (fraction === null) {
-    bar.classList.add('is-unknown');
-    bar.style.width = '';
-  } else {
-    bar.classList.remove('is-unknown');
-    bar.style.width = Math.round(fraction * 100) + '%';
-  }
+  setProgress(fraction);
   $('open-found').textContent = String((stats.dicom ?? 0) + (stats.nnt ?? 0));
   const sec = Math.round((stats.elapsedMs ?? 0) / 1000);
   $('open-time').textContent = sec + ' с';
 }
 
-let openAbort = null;
+function setProgress(fraction) {
+  const bar = $('open-bar');
+  if (fraction === null) {
+    bar.classList.add('is-unknown');
+    bar.style.width = '';
+    bar.parentElement.removeAttribute('aria-valuenow');
+  } else {
+    const value = Math.round(fraction * 100);
+    bar.classList.remove('is-unknown');
+    bar.style.width = value + '%';
+    bar.parentElement.setAttribute('aria-valuenow', String(value));
+  }
+}
 
-async function runOpen(file) {
+let openAbort = null;
+let returnScreen = 'start';
+
+async function runOpen(source, kind) {
+  // До успешного чтения нового исследования сохраняем прежнее вместе
+  // с разметкой. При отмене выбора браузер вообще не вызывает runOpen.
+  returnScreen = current;
   openAbort?.abort();
   openAbort = new AbortController();
   const abort = openAbort;
   showScreen('open');
-  $('open-title').textContent = 'Открываем архив';
+  const folder = Array.isArray(source) || typeof source === 'function';
+  $('open-title').textContent = kind === 'files' ? 'Читаем файлы' : folder ? 'Читаем папку' : 'Открываем КТ';
   $('open-found-label').textContent = 'Найдено снимков';
   showOpenProgress({ dicom: 0, elapsedMs: 0 });
 
-  // Распаковка идёт в отдельном потоке, поэтому сигнал «я открыт» продолжает
-  // уходить раз в 45 секунд. Иначе долгий архив выглядел бы как простой, и
-  // место отдали бы другому устройству прямо посреди работы.
+  // Рабочий поток читает файлы, вкладка продолжает подтверждать сеанс.
   try {
+    const file = typeof source === 'function' ? await source(abort.signal) : source;
+    if (abort.signal.aborted) return;
     const found = await openArchive(file, {
       onProgress: showOpenProgress,
       signal: abort.signal,
     });
+    if (abort.signal.aborted) return;
+    if (returnScreen === 'viewer') {
+      V.clearVolume();
+      $('plate-badge').hidden = true;
+    }
+    if (returnScreen !== 'start') releaseStudy();
     openedFile = file;
     showFoundStudy(found);
   } catch (e) {
-    if (e instanceof ArchiveCancelled) return; // экран уже вернули по нажатию
-    showScreen('start');
+    if (abort.signal.aborted || e instanceof ArchiveCancelled) return; // экран уже вернули по нажатию
+    showScreen(returnScreen);
     if (e instanceof ArchiveError) showError(e.code, e.text);
-    else showError('ARC-0', 'Не удалось открыть архив.', e);
+    else showError('ARC-0', 'Не удалось открыть КТ.');
   } finally {
     if (openAbort === abort) openAbort = null;
   }
@@ -521,12 +580,16 @@ function seriesTitle(s) {
   return 'Серия без названия';
 }
 
+// Для коротких серий показываем отдельные исходные кадры. Один файл
+// Enhanced CT может содержать целый объём, считаем именно срезы.
+const slicesOnly = series => series.slices < 10;
+
 /** Почему серию нельзя открыть. null — можно. */
 function seriesBlocker(s) {
-  if (s.compressed && s.unsupported) return 'Vidi пока не поддерживает этот формат сжатых снимков.';
+  if (s.compressed && s.unsupported) return 'Этот формат сжатия пока не поддерживается.';
   if (s.inconsistent) return 'У срезов разные размеры или параметры пикселей. Запросите исходную серию КТ.';
-  if (!s.compressed && s.bitsAllocated !== 16) return 'Не объём КТ: ' + s.bitsAllocated + '-битные снимки.';
-  if (s.slices < 10) return 'Слишком мало срезов для объёма.';
+  if (!s.compressed && s.bitsAllocated !== 16) return 'Для этой серии нужны 16-битные снимки.';
+  if (!s.slices || !s.rows || !s.columns || (s.samples ?? 1) !== 1) return 'Нет доступных монохромных снимков.';
   return null;
 }
 
@@ -541,7 +604,10 @@ function showFoundStudy(found) {
   // Служебные файлы с меткой DICOM (оглавление, проект просмотрщика) — не
   // снимки: иначе «снимков: 451» при серии из 450 выглядит потерей среза.
   const total = found.stats.dicom - (found.stats.indexFiles ?? 0) + (found.stats.nnt ?? 0);
-  $('study-sub').textContent = [date, 'снимков: ' + total].filter(Boolean).join(' · ');
+  $('study-sub').textContent = [date, total + ' ' + plural(total, 'снимок', 'снимка', 'снимков')].filter(Boolean).join(' · ');
+  const available = study.series.filter(s => !seriesBlocker(s)).length;
+  $('series-title').textContent = available > 1 ? 'Выберите серию' :
+    study.series.length === 1 ? 'Серия исследования' : 'Серии исследования';
 
   const list = $('series-list');
   list.textContent = '';
@@ -562,10 +628,12 @@ function showFoundStudy(found) {
     meta.className = 'series-meta';
     const size = s.columns && s.rows ? s.columns + '×' + s.rows : '';
     const lossy = s.lossy ? 'Сжатие с потерями' : s.mayBeLossy ? 'Возможно сжатие с потерями' : '';
-    meta.textContent = [s.slices + ' ' + plural(s.slices, 'срез', 'среза', 'срезов'), size, lossy]
+    const mode = !blocker && slicesOnly(s) ? '2D' : '';
+    meta.textContent = [s.slices + ' ' + plural(s.slices, 'срез', 'среза', 'срезов'), size, mode, lossy]
       .filter(Boolean).join(' · ');
 
-    item.append(name, meta);
+    item.append($('series-icon').content.cloneNode(true), name, meta);
+    if (!blocker) item.append($('check-icon').content.cloneNode(true));
     if (blocker) {
       const warn = document.createElement('div');
       warn.className = 'series-warn';
@@ -577,10 +645,14 @@ function showFoundStudy(found) {
       item.classList.add('is-chosen');
     }
 
+    if (!blocker) item.setAttribute('aria-pressed', String(s === chosenSeries));
     item.addEventListener('click', () => {
       chosenSeries = s;
-      for (const el of list.children) el.classList.remove('is-chosen');
-      item.classList.add('is-chosen');
+      for (const el of list.children) {
+        if (el.disabled) continue;
+        el.classList.toggle('is-chosen', el === item);
+        el.setAttribute('aria-pressed', String(el === item));
+      }
       updateStudyHint();
     });
 
@@ -589,26 +661,23 @@ function showFoundStudy(found) {
 
   updateStudyHint();
   showScreen('study');
+  list.parentElement.scrollTop = 0;
+  list.querySelector('.is-chosen')?.scrollIntoView({ block: 'nearest' });
 }
 
 function updateStudyHint() {
   const openable = !!chosenSeries;
   $('study-open').disabled = !openable;
+  $('study-open').textContent = openable && slicesOnly(chosenSeries)
+    ? (chosenSeries.slices === 1 ? 'Открыть срез' : 'Открыть срезы') : 'Открыть серию';
 
-  const many = (foundStudy?.study.series.length ?? 0) > 1;
-  let hint = openable
-    ? (many
-      ? 'Открывается выбранная серия. Остальные — служебные снимки из того же архива.'
-      : 'В архиве одна серия — она и откроется.')
-    : 'В этом архиве нет серии, которую Vidi может открыть.';
+  const hint = openable ? '' : 'Нет доступных серий. Выберите другое исследование.';
 
   // Снимки, не попавшие ни в одну серию, называем вслух. Молчаливая разница
   // между «найдено 451» и «в серии 450» выглядит как потерянный срез, и врач
   // вправе знать, повтор это или файл, который не прочитался.
   const skipped = dropped(foundStudy?.stats);
-  if (skipped) hint += ' ' + skipped;
-
-  $('series-hint').textContent = hint;
+  $('series-hint').textContent = [hint, skipped].filter(Boolean).join(' ');
 }
 
 /** Куда делись снимки, не попавшие в серии. */
@@ -616,8 +685,8 @@ function dropped(stats) {
   if (!stats) return '';
   const parts = [];
   if (stats.duplicates > 0) {
-    parts.push(stats.duplicates + ' ' +
-      plural(stats.duplicates, 'повтор', 'повтора', 'повторов') + ' отброшено');
+    parts.push(plural(stats.duplicates, 'Пропущен', 'Пропущено', 'Пропущено') +
+      ' ' + stats.duplicates + ' ' + plural(stats.duplicates, 'повтор', 'повтора', 'повторов'));
   }
   const broken = (stats.unreadable ?? 0) + (stats.truncated ?? 0);
   if (broken > 0) {
@@ -630,7 +699,22 @@ function dropped(stats) {
   return parts.length ? parts.join(', ') + '.' : '';
 }
 
-$('study-back').addEventListener('click', () => showScreen('start'));
+function releaseStudy() {
+  openedFile = null;
+  chosenSeries = null;
+  foundStudy = null;
+  window.__vidiStudy = null;
+  $('series-list').replaceChildren();
+  for (const id of ['study-patient', 'study-sub', 'series-hint', 'notes-patient', 'notes-date',
+    'notes-series', 'notes-count', 'notes-size', 'notes-voxel', 'notes-warnings']) {
+    $(id).textContent = '';
+  }
+}
+
+$('study-back').addEventListener('click', () => {
+  releaseStudy();
+  showScreen('start');
+});
 
 $('study-open').addEventListener('click', () => {
   if (chosenSeries && openedFile) runVolume(openedFile, chosenSeries);
@@ -638,37 +722,40 @@ $('study-open').addEventListener('click', () => {
 
 /** Второй проход: собираем объём выбранной серии и показываем его. */
 async function runVolume(file, series) {
+  returnScreen = 'study';
   openAbort?.abort();
   openAbort = new AbortController();
   const abort = openAbort;
 
   showScreen('open');
-  $('open-title').textContent = 'Строим объём';
-  $('open-found-label').textContent = 'Срезов в объёме';
+  const flat = slicesOnly(series);
+  $('open-title').textContent = flat ? (series.slices === 1 ? 'Открываем срез' : 'Открываем срезы') : 'Строим объём';
+  $('open-found-label').textContent = flat ? 'Прочитано срезов' : 'Срезов в объёме';
   $('open-found').textContent = '0';
   $('open-time').textContent = '0 с';
-  const bar = $('open-bar');
-  bar.classList.remove('is-unknown');
-  bar.style.width = '0%';
+  setProgress(0);
 
   try {
     const viewer = await loadViewer();
+    if (abort.signal.aborted) return;
     const built = await viewer.showVolume(file, series, {
+      slicesOnly: flat,
       build: (source, plan, options) => buildVolume(source, {
         ...plan, codecs: series.codecs, compressed: series.compressed,
       }, options),
       signal: abort.signal,
       onProgress: (done, total, stats) => {
-        bar.style.width = Math.round(100 * done / Math.max(1, total)) + '%';
+        setProgress(done / Math.max(1, total));
         $('open-found').textContent = done + ' из ' + total;
         $('open-time').textContent = Math.round((stats?.elapsedMs ?? 0) / 1000) + ' с';
       },
     });
+    if (abort.signal.aborted) return;
     showScreen('viewer');
-    V.selectPlane('axial');
+    V.selectPlane(built.sourcePlane ?? 'axial');
     showPlate(series, built);
   } catch (e) {
-    if (e instanceof ArchiveCancelled) return;
+    if (abort.signal.aborted || e instanceof ArchiveCancelled) return;
     showScreen('study');
     if (e.message === 'module-denied') {
       showError('APP-3', 'Не удалось получить доступ к просмотру. Проверьте связь и подписку.', e);
@@ -684,7 +771,7 @@ async function runVolume(file, series) {
     } else if (e.message === 'lost') {
       showError('VOL-4', LOST_TEXT);
     } else {
-      showError('VOL-0', 'Не удалось построить объём.', e);
+      showError('VOL-0', flat ? 'Не удалось показать снимок.' : 'Не удалось построить объём.', e);
     }
   } finally {
     if (openAbort === abort) openAbort = null;
@@ -701,31 +788,30 @@ function isReduced(built) {
   просмотра остаётся Vidi Web, в том числе на снимке экрана.
 */
 function showNotes(show) {
-  $('notes-sheet').hidden = !show;
+  setSheet($('notes-sheet'), show);
 }
 
 $('plate-badge').addEventListener('click', () => showNotes(true));
+$('notes-x').addEventListener('click', () => showNotes(false));
 $('notes-close').addEventListener('click', () => showNotes(false));
 $('notes-sheet').addEventListener('click', (e) => {
   if (e.target === $('notes-sheet')) showNotes(false);   // мимо карточки — закрыть
 });
 
 /*
-  Знак «?» — что делают кнопки нижней панели. Подписей под значками нет (семь
-  подписей в ряд на телефоне не помещаются), поэтому значок и его описание
-  стоят рядом здесь. Значок копируется из самой панели: поменяли кнопку —
-  подсказка поменялась вместе с ней. Кнопка без описания в подсказку не
-  попадает и видна в проверке app-archive.
+  В справку переносим названия и значки прямо с панели инструментов.
+  Так они совпадают и в мобильном, и в настольном просмотрщике.
 */
 const TOOL_HELP = {
-  layout: 'Одна проекция во весь экран или три сразу: выбранная вкладкой — крупно сверху, две другие под ней.',
-  window: 'Яркость и контраст: ведите пальцем вправо — шире окно, вверх — светлее.',
-  slab: 'Толщина панорамы: 25 → 10 → 5 → 1,5 мм. Работает, когда в четвёртой панели панорама.',
-  ruler: 'Два касания — расстояние в миллиметрах.',
-  angle: 'Три касания — угол, вершина во второй точке.',
-  pencil: 'Рисуйте пальцем по срезу. Линия видна только на своём срезе.',
-  erase: 'Убрать измерения и линии. Нажмите дважды: первое нажатие взводит кнопку.',
-  reset: 'Вернуть увеличение, сдвиг, разворот и окно. Разметку не трогает.',
+  layout: 'Разверните проекцию или верните сетку.',
+  pan: 'Перетащите снимок левой кнопкой мыши.',
+  window: 'Ведите вправо, чтобы расширить окно, или вверх, чтобы осветлить снимок.',
+  slab: 'Меняет толщину слоя на панораме.',
+  ruler: 'Измеряет расстояние между двумя точками.',
+  angle: 'Задайте три точки. Вторая — вершина угла.',
+  pencil: 'Линии видны только на текущем срезе.',
+  erase: 'Два нажатия удаляют всю разметку.',
+  reset: 'Возвращает исходный вид без потери разметки.',
 };
 
 for (const btn of document.querySelectorAll('#toolbar .tool')) {
@@ -733,6 +819,7 @@ for (const btn of document.querySelectorAll('#toolbar .tool')) {
   if (!text) continue;
   const row = document.createElement('li');
   row.className = 'help-row';
+  row.dataset.helpFor = btn.dataset.tool;
   const icon = document.createElement('span');
   icon.className = 'help-ico' + (btn.classList.contains('tool-danger') ? ' is-danger' : '');
   icon.append(btn.querySelector('svg').cloneNode(true));
@@ -747,14 +834,153 @@ for (const btn of document.querySelectorAll('#toolbar .tool')) {
   $('help-list').append(row);
 }
 
-function showHelp(show) {
-  const gestures = $('help-gestures');
-  if (show && gestures) {
-    gestures.textContent = matchMedia('(hover: hover) and (pointer: fine)').matches
-      ? 'Без инструмента: левая кнопка ставит и перемещает перекрестие; цветные точки поворачивают плоскости. Колесо — срезы; Ctrl/⌘ + колесо — увеличение к курсору. Средняя кнопка или Shift + левая — сдвиг снимка; правая — яркость и контраст.'
-      : 'Без инструмента: касание — перекрестие, протяжка — срезы, щипок — увеличение.';
+function selectHelpSection(selected) {
+  for (const button of selected.parentElement.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button === selected));
+    $(button.getAttribute('aria-controls')).hidden = button !== selected;
   }
-  $('help-sheet').hidden = !show;
+  selected.closest('.sheet-card').querySelector('.sheet-body').scrollTop = 0;
+}
+
+for (const button of document.querySelectorAll('.help-switch button')) {
+  button.addEventListener('click', () => selectHelpSection(button));
+}
+
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+const command = mac ? '⌘' : 'Ctrl';
+const option = mac ? '⌥' : 'Alt';
+
+function showShortcuts() {
+  let list = $('keyboard-keys');
+  list.replaceChildren();
+  const flat = slicesOnly(chosenSeries);
+  let group;
+  function section(title) {
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    group = document.createElement('dl');
+    list.append(heading, group);
+  }
+  function keys(action, ...labels) {
+    const row = document.createElement('div');
+    const description = document.createElement('dt');
+    const combo = document.createElement('dd');
+    description.textContent = action;
+    for (const label of labels) {
+      const key = document.createElement('kbd');
+      key.textContent = label;
+      combo.append(key);
+    }
+    row.append(description, combo);
+    group.append(row);
+  }
+  section('Просмотр');
+  keys('Открыть исследование', command, 'O');
+  if (chosenSeries.slices > 1) keys('Сдвинуть срез под курсором на воксель', option, '↑ / ↓');
+  if (!flat) {
+    keys('Скрыть или показать перекрестие', 'Пробел');
+    keys('Вернуть исходный наклон осей', '0');
+  }
+  keys('Скрыть или показать панель', 'левый ' + command, 'правый ' + command);
+  keys(flat ? 'Отменить действие' : 'Отменить действие или вернуться к сетке', 'Esc');
+  section('Разметка');
+  keys('Отменить', command, 'Z');
+  keys('Повторить', mac ? '⇧' : 'Shift', command, 'Z');
+  if (!$('toolbar').querySelector('[data-tool="ruler"]').hidden) keys('Удалить последний замер', mac ? '⌫' : 'Delete');
+  keys('Удалить линию или штрих', command, 'клик');
+  if (!document.querySelector('.tool[data-tool="ruler"]').hidden) keys('Вернуть подпись к замеру', command, 'клик по подписи');
+  list = $('pointer-keys');
+  list.replaceChildren();
+  section(flat ? 'Просмотр' : 'Срезы');
+  keys('Изменить масштаб', command, 'колесо');
+  keys('Сдвинуть снимок', command, 'перетаскивание');
+  keys('Яркость и контраст', option, 'перетаскивание');
+  if (!flat) {
+    keys('Переместить перекрестие', option, 'прокрутка');
+    keys('Навигация при работе с инструментом', 'Shift');
+  }
+  keys('Вернуть исходный масштаб', 'двойной клик');
+  if (!flat) {
+    section($('btn-pano').disabled ? '3D' : '3D и панорама');
+    keys('Вращать модель', 'перетаскивание');
+    keys('Сдвинуть модель', 'прокрутка');
+    keys('Перенести перекрестие на поверхность', 'двойной клик');
+    if (!$('btn-pano').disabled) {
+      keys('Сдвинуть панораму', 'перетаскивание');
+      keys('Вернуть панораму целиком', 'двойной клик');
+    }
+  }
+  const tip = document.createElement('p');
+  tip.textContent = 'Для масштабирования под курсором разведите или сведите пальцы на трекпаде.';
+  list.append(tip);
+  selectHelpSection($('shortcuts-sheet').querySelector('.help-switch button'));
+  setSheet($('shortcuts-sheet'), true);
+}
+
+$('btn-shortcuts').addEventListener('click', showShortcuts);
+$('shortcuts-sheet').addEventListener('click', e => {
+  if (e.target === $('shortcuts-sheet') || e.target.closest('#shortcuts-x, #shortcuts-close')) {
+    setSheet($('shortcuts-sheet'), false);
+  }
+});
+
+function describeNavigation() {
+  const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const flat = chosenSeries && slicesOnly(chosenSeries);
+  $('help-input').textContent = mouse ? 'Мышь' : 'Жесты';
+  const gestures = $('help-gestures');
+  gestures.replaceChildren();
+  function step(name, text) {
+    const row = document.createElement('div');
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = name;
+    dd.textContent = text;
+    row.append(dt, dd);
+    gestures.append(row);
+  }
+  if (!flat) {
+    step('Перекрестие', mouse ? 'Нажмите на снимок левой кнопкой мыши и перемещайте перекрестие.' : 'Коснитесь нужной точки на снимке.');
+    step('Поворот плоскости', 'Потяните за цветную точку на линии перекрестия.');
+  }
+  if (chosenSeries?.slices !== 1) {
+    step('Листание срезов', mouse ? 'Прокручивайте колесо мыши.' : 'Проведите одним пальцем вверх или вниз.');
+  }
+  if (mouse) {
+    step('Масштаб', 'Разведите пальцы на трекпаде или прокрутите колесо, удерживая ' + command +
+      '. Дважды нажмите на срез, чтобы вернуть исходный масштаб.');
+    step('Сдвиг снимка', flat ? 'Перетаскивайте снимок левой кнопкой мыши.' :
+      'Выберите руку или удерживайте ' + command + ' и перетаскивайте снимок. Также можно зажать среднюю кнопку мыши.');
+    step('Яркость и контраст', 'Удерживайте правую кнопку и двигайте мышь по вертикали или горизонтали.');
+    if (!document.querySelector('.tool[data-tool="ruler"]').hidden) {
+      step('Правка измерения', 'Перетащите точку или подпись измерения. Чтобы вернуть подпись на место, нажмите на неё, удерживая ' + command + '.');
+    }
+    if (!flat) {
+      step('Развернуть окно', 'Нажмите стрелки рядом с названием проекции. Для возврата к сетке нажмите Esc.');
+      step('3D', 'Удерживайте левую кнопку для вращения. Прокручивайте двумя пальцами для сдвига. Двойной щелчок по поверхности переносит перекрестие срезов в эту точку.');
+    }
+  } else {
+    step('Масштаб', 'Разведите пальцы для увеличения или сведите для уменьшения.');
+    step('Сдвиг снимка', 'Перемещайте снимок двумя пальцами.');
+  }
+}
+
+function showHelp(show) {
+  if (show) {
+    const noPanorama = $('btn-pano').disabled;
+    $('help-pano').hidden = noPanorama;
+    for (const row of $('help-list').children) {
+      const name = row.dataset.helpFor;
+      row.hidden = document.querySelector('#toolbar [data-tool="' + name + '"]').hidden;
+      if (name === 'slab') {
+        row.querySelector('.help-text').textContent = noPanorama
+          ? 'Для этой серии панорама недоступна.' : TOOL_HELP.slab;
+      }
+    }
+    describeNavigation();
+    selectHelpSection($('help-sheet').querySelector('.help-switch button'));
+  }
+  setSheet($('help-sheet'), show);
 }
 
 $('btn-help').addEventListener('click', () => showHelp(true));
@@ -764,21 +990,32 @@ $('help-sheet').addEventListener('click', (e) => {
   if (e.target === $('help-sheet')) showHelp(false);
 });
 addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  showHelp(false);
-  showNotes(false);
+  if (e.key !== 'Escape' || e.defaultPrevented || !seatSheet.hidden) return;
+  if (!errorSheet.hidden) setSheet(errorSheet, false);
+  else if (!$('replace-sheet').hidden) closeReplacement();
+  else if (!$('shortcuts-sheet').hidden) setSheet($('shortcuts-sheet'), false);
+  else if (!$('help-sheet').hidden) showHelp(false);
+  else showNotes(false);
 });
 
 function showPlate(series, built) {
   $('notes-patient').textContent = personName(foundStudy?.study?.patientName);
-  const size = built.geometry.mm
-    ? ', точка ' + built.geometry.voxel.i.toFixed(2) + '×' +
-      built.geometry.voxel.j.toFixed(2) + '×' + built.geometry.voxel.k.toFixed(2) + ' мм'
-    : '';
-  const head = seriesTitle(series) + ': ' + built.dims[2] + ' ' +
-    plural(built.dims[2], 'срез', 'среза', 'срезов') + ', ' +
-    built.dims[0] + '×' + built.dims[1] + size + '.';
-  $('notes-text').textContent = [head, ...built.notes].join(' ');
+  $('notes-date').textContent = studyDate(foundStudy?.study?.studyDate);
+  $('notes-series').textContent = seriesTitle(series);
+  const [width, height, count] = built.dims;
+  $('notes-count').textContent = count + ' ' + plural(count, 'срез', 'среза', 'срезов');
+  $('notes-size').textContent = width + '×' + height + ' пикс.';
+  const { mm, voxel } = built.geometry;
+  $('notes-voxel').textContent = mm
+    ? [voxel.i, voxel.j, voxel.k].map(v => v.toFixed(2)).join('×') + ' мм'
+    : 'Без масштаба';
+  const warnings = $('notes-warnings');
+  warnings.replaceChildren(...built.notes.map(text => {
+    const note = document.createElement('li');
+    note.textContent = text;
+    return note;
+  }));
+  warnings.parentElement.hidden = !built.notes.length;
 
   const badge = $('plate-badge');
   // Знак молчалив: размер точки и оговорки — в окне, которое он открывает.
@@ -787,7 +1024,7 @@ function showPlate(series, built) {
     ? (isReduced(built) ? 'ужат · ' + built.geometry.voxel.i.toFixed(2) + ' мм'
       : 'точка ' + built.geometry.voxel.i.toFixed(2) + ' мм')
     : 'без масштаба';
-  badge.title = short;
+  badge.title = 'Об исследовании · ' + short;
   badge.setAttribute('aria-label', 'Сведения о пациенте и исследовании: ' + short);
   badge.dataset.short = short;
   // Жёлтым — только когда есть о чём предупредить. Постоянный жёлтый глаз
@@ -799,7 +1036,7 @@ function showPlate(series, built) {
 
 $('open-cancel').addEventListener('click', () => {
   openAbort?.abort();
-  showScreen(foundStudy ? 'study' : 'start');
+  showScreen(returnScreen);
 });
 
 $('btn-back').addEventListener('click', () => {
@@ -811,7 +1048,7 @@ $('btn-back').addEventListener('click', () => {
 });
 
 const LOST_TEXT = 'Браузер выгрузил снимок из памяти видеокарты — так бывает, когда вкладка ' +
-  'долго в фоне. Нажмите «Открыть» ещё раз: архив выбирать заново не нужно.';
+  'долго в фоне. Ещё раз нажмите «Открыть серию».';
 
 /*
   Браузер отнял у страницы видеокарту. Объём пропал вместе с ней, и
@@ -823,6 +1060,7 @@ const LOST_TEXT = 'Браузер выгрузил снимок из памят�
   закончится отказом 'lost'.
 */
 function viewerLost(hadStudy) {
+  if (current === 'open' && returnScreen === 'viewer') returnScreen = 'study';
   if (!hadStudy || current !== 'viewer') return;
   showNotes(false);
   showHelp(false);

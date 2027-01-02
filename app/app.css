@@ -167,119 +167,35 @@ body {
   flex-direction: column;
 }
 
-/* ─── Старт ─────────────────────────────────────────────────────────────── */
-
-.start {
-  flex: 1;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  max-width: 520px;
-  margin: 0 auto;
-  padding:
-    calc(32px + var(--safe-top))
-    calc(16px + var(--safe-right))
-    calc(24px + var(--safe-bottom))
-    calc(16px + var(--safe-left));
+/* Общий стиль панелей и действий Vidi Web. */
+:root {
+  --ui-font: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --accent: #4f9cff;
+  --dialog-bg: #191e28;
 }
-
-.start-head { display: grid; gap: 6px; }
-
-.wordmark {
-  font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 800;
-  letter-spacing: -.02em;
-}
-
-.lead { margin: 0; color: var(--ink-dim); }
-
-/* Иконка приложения перед названием — на всех экранах, где стоит Vidi Web. */
-.brand, .viewer-brand { display: flex; align-items: center; gap: .36em; }
-.brand-icon {
-  flex: none;
-  width: 1.06em;
-  height: 1.06em;
-  border-radius: 22.5%;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-/* Имя пациента стоит на месте заголовка, но длинное русское имя в размере
-   логотипа занимает две строки и съедает экран телефона. */
-.wordmark.is-name { font-size: 26px; line-height: 1.2; }
-
-.card {
-  background: var(--surface-2);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-}
-
-/*
-  Кнопка «Открыть» прикреплена к низу экрана.
-  В архиве бывает семь серий, и на iPhone список уводил главную кнопку под
-  нижний край: список прокручивался, но врач видел только серии и не видел,
-  чем их открыть. Проверено на 390×844 и 390×667.
-*/
-.study-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  box-shadow: 0 -12px 24px -12px rgba(0, 0, 0, 0.7);
-}
-
-.card-title { font-weight: 700; }
-
-.hint { margin: 0; color: var(--ink-faint); font-size: 14px; }
-
-.rows {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px 12px;
-  margin: 0;
-  font-size: 14px;
-}
-.rows dt { color: var(--ink-dim); }
-.rows dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.rows dd.ok { color: var(--status-good); }
-.rows dd.bad { color: var(--status-danger); }
-
+body { font-family: var(--ui-font); }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.viewer-brand { display: flex; align-items: center; gap: 9px; }
+.brand-icon { flex: none; width: 31px; height: 31px; border-radius: 50%; }
+.hint { margin: 0; color: #b1bdcd; font-size: .875rem; line-height: 1.5; }
 .btn {
   appearance: none;
-  min-height: var(--tap);
-  padding: 12px 18px;
-  border: 1px solid var(--line-strong);
+  min-height: 46px;
+  padding: 10px 18px;
+  border: 0;
   border-radius: 999px;
   background: var(--tint-hover);
   color: var(--ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 620;
   cursor: pointer;
-  transition: background .12s ease, transform .12s ease, opacity .12s ease;
+  transition: background .12s, transform .16s, opacity .12s;
 }
-.btn:hover { background: var(--tint-active); }
 .btn:active { transform: scale(.98); }
 .btn:disabled { opacity: .45; cursor: default; transform: none; }
-
-.btn-primary {
-  background: var(--signal);
-  border-color: transparent;
-  color: #fff;
-}
-.btn-primary:hover { background: #63a8ff; }
-
-.start-foot {
-  margin-top: auto;
-  padding-top: 8px;
-  color: var(--ink-faint);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
+.btn-primary { background: var(--accent); color: #071428; }
+.btn-primary:hover { background: #73b1ff; }
 
 /* ─── Просмотр ──────────────────────────────────────────────────────────── */
 
@@ -292,9 +208,7 @@ body {
     calc(12px + var(--safe-right))
     8px
     calc(12px + var(--safe-left));
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: #11151d;
   border-bottom: 1px solid var(--line);
 }
 
@@ -306,39 +220,22 @@ body {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 10px;
-  background: transparent;
+  border-radius: 50%;
+  background: var(--tint-hover);
   color: var(--ink);
   cursor: pointer;
 }
-.icon-btn:hover { background: var(--tint-hover); }
 .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .viewer-brand {
   flex: 1;
   min-width: 0;
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -.02em;
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -.035em;
 }
 
-/*
-  Служебные элементы правого края верхней строки. Название Vidi остаётся
-  видимым в левой части даже на узком экране.
-*/
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 0 1 auto;
-  color: var(--ink-faint);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.topbar-right .version { flex: none; }
+
 
 .planes {
   display: flex;
@@ -412,62 +309,14 @@ body {
   color: var(--ink-dim);
   cursor: pointer;
 }
-.info-mark { font-family: var(--font-display); font-size: 19px; font-weight: 800; line-height: 1; }
-.info-btn:hover { color: var(--ink); }
+.info-mark { font: 650 19px var(--ui-font); line-height: 1; }
+.info-btn svg, .expand-pane svg {
+  width: 22px; height: 22px;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.info-btn:hover, .icon-btn:hover { color: var(--ink); background: var(--tint-active); }
 .info-btn.is-warn { color: #F6D686; border-color: rgba(242, 193, 78, .45); background: rgba(242, 193, 78, .12); }
-
-.notes-patient { font-weight: 700; color: var(--ink); }
-
-/* Подсказка «?»: значок кнопки слева, что она делает — справа. */
-.help-card {
-  max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-.sheet-head {
-  position: sticky;
-  top: -18px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: -18px -8px -6px 0;
-  padding: 10px 0 6px;
-  background: var(--surface-2);
-}
-.sheet-x {
-  appearance: none;
-  flex: none;
-  width: var(--tap);
-  height: var(--tap);
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink-dim);
-  cursor: pointer;
-}
-.sheet-x:hover { background: var(--tint-hover); color: var(--ink); }
-.sheet-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.help-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.help-row { display: grid; grid-template-columns: var(--tap) 1fr; gap: 12px; align-items: center; }
-.help-ico {
-  width: var(--tap);
-  height: var(--tap);
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--glass-line);
-  border-radius: 50%;
-  background: var(--glass-bg);
-  color: var(--ink);
-}
-.help-ico.is-danger { color: var(--status-danger); }
-.help-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.help-row b { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; }
-.help-text { display: block; margin-top: 2px; color: var(--ink-dim); font-size: 14px; line-height: 1.4; }
-.help-card .hint a { color: var(--signal); }
 
 .grid {
   flex: 1;
@@ -487,6 +336,8 @@ body {
 }
 
 .pane-canvas { display: block; width: 100%; height: 100%; }
+.pan-active .pane-canvas { cursor: grab; }
+.pan-active .pane-canvas:active { cursor: grabbing; }
 
 /*
   Чип плоскости из дизайн-системы: точка цветом проекции, название латиницей,
@@ -525,8 +376,35 @@ body {
   background: var(--plane, var(--plane-neutral));
 }
 .plane-chip b { color: var(--ink); font-weight: 500; }
+.expand-pane {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  margin: -6px -9px -6px 0;
+  pointer-events: auto;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0;
+  color: #b5bfce;
+  background: transparent;
+  cursor: pointer;
+}
+.expand-pane svg { width: 16px; height: 16px; }
+.expand-pane:hover, #hide-tools:hover { background: var(--tint-active); color: var(--ink); }
+.layout-one .expand, .layout-three .shrink { display: none; }
+@media (pointer: coarse), (hover: none) {
+  .expand-pane, .mouse-help { display: none; }
+}
+@media (max-width: 415px) and (pointer: fine) {
+  .viewer-brand { font-size: 17px; white-space: nowrap; }
+  .viewer-brand .brand-icon { display: none; }
+  .topbar { gap: 4px; padding-inline: 6px; }
+  .topbar :is(.icon-btn,.info-btn) { width: 40px; height: 40px; }
+}
 /* Единица тише числа. */
 .plane-chip .unit { color: var(--ink-faint); margin-left: 3px; }
+.plane-chip[data-plane="volume"] > :empty:not(.dot) { display: none; }
 
 /* Метки сторон пациента. Врач по ним понимает, где правая сторона. */
 .mark {
@@ -589,7 +467,7 @@ body {
   -webkit-backdrop-filter: var(--glass-blur);
 }
 
-.view-btn {
+.view-btn, .pano-btn {
   appearance: none;
   min-height: 28px;
   padding: 4px 11px;
@@ -602,8 +480,85 @@ body {
   font-weight: 600;
   cursor: pointer;
 }
-.view-btn:hover { color: var(--ink); background: var(--tint-hover); }
-.view-btn.is-active { color: var(--ink); background: var(--tint-active); }
+.view-btn:hover, .pano-btn:hover { color: var(--ink); background: var(--tint-hover); }
+.view-btn.is-active, .pano-btn[aria-pressed="true"], .pano-btn[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--tint-active);
+}
+
+/* На телефоне в альбомной ориентации под КТ может остаться 110–130 px.
+   В этом случае управление занимает свободное место в верхней строке.
+   Пока панель скрыта, её кнопки исчезают вместе с ней. */
+@media (min-width: 550px) and (max-height: 570px) and (pointer: coarse),
+       (min-width: 690px) and (max-height: 570px) and (pointer: fine) {
+  .volume-controls:has(.pano-modes:not([hidden])) {
+    position: fixed;
+    z-index: 2;
+    top: var(--safe-top);
+    left: calc(var(--safe-left) + 196px);
+    right: calc(var(--safe-right) + 120px);
+    height: calc(var(--tap) + 16px);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+  }
+  .volume-controls:has(.pano-modes:not([hidden])) > :is(.plane-chip, .pano-modes, .pane-switch) {
+    position: static;
+    flex: none;
+  }
+  @media (pointer: fine) {
+    .volume-controls:has(.pano-modes:not([hidden])) { right: calc(var(--safe-right) + 228px); }
+  }
+  /* Толщина слоя также видна на кнопке нижней панели. */
+  @media (max-width: 959px) {
+    .volume-controls:has(.pano-modes:not([hidden])) .chip-name { display: none; }
+  }
+  @media (max-width: 839px) {
+    .volume-controls:has(.pano-modes:not([hidden])) .plane-chip { display: none; }
+  }
+}
+
+.pano-btn { min-height: 32px; min-width: 36px; }
+.pano-btn svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+.pano-btn:focus-visible, .pano-tone input:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 1px;
+}
+.pano-modes:not([hidden]) ~ .pane-switch { min-height: 40px; }
+.pano-tone {
+  position: fixed;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: auto 1fr 34px;
+  background: rgb(25 30 40 / 94%);
+  row-gap: 5px;
+  align-items: center;
+  column-gap: 8px;
+  padding: 8px 14px;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 500;
+}
+.pano-tone input { width: 100%; min-width: 0; margin: 0; height: 36px; accent-color: var(--signal); }
+.pano-tone output { font: 12px var(--font-mono); text-align: right; }
+#pano-reset { justify-self: start; padding: 0 4px; }
+#pano-done { grid-column: 2 / -1; justify-self: end; padding-inline: 16px; color: #071428; background: var(--accent); }
+@media (pointer: coarse) {
+  .pano-btn, .pano-tone input { min-height: 44px; min-width: 44px; }
+  .pano-modes:not([hidden]) ~ .pane-switch { min-height: 52px; }
+}
 
 .toolbar {
   display: flex;
@@ -611,8 +566,7 @@ body {
   padding: 8px calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
 }
 
-/* Пилюля тулбара. Подписей под значками нет — как в демо: семь подписей в
-   ряд на телефоне теснятся и всё равно обрезаются. */
+/* Названия инструментов доступны при наведении и в справке. */
 .toolbar-pill {
   display: flex;
   align-items: center;
@@ -630,6 +584,8 @@ body {
   box-shadow: var(--glass-shadow);
 }
 .toolbar-pill::-webkit-scrollbar { display: none; }
+#hide-tools { background: transparent; color: var(--ink-dim); }
+#hide-tools svg { width: 18px; }
 
 .tool {
   appearance: none;
@@ -642,15 +598,14 @@ body {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--ink-dim);
+  color: #bcc6d4;
   font: inherit;
   cursor: pointer;
-  transition: background-color .25s ease, color .25s ease, transform .2s ease;
+  transition: background-color .12s, color .12s, transform .16s ease-out;
 }
-.tool:hover:not(:disabled) { background: var(--tint-hover); color: var(--ink); }
+.tool:hover:not(:disabled, .is-active, .tool-danger) { background: var(--tint-hover); color: var(--ink); }
 .tool:active:not(:disabled) { transform: scale(.9); }
-/* Активный инструмент — круглая заливка акцентом, значок белый. */
-.tool.is-active { background: var(--signal); color: #fff; }
+.tool.is-active { background: var(--accent); color: #071428; }
 .tool:disabled { opacity: .38; cursor: default; background: transparent; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Значение слоя — цифрой в углу кнопки, раз подписи нет. */
@@ -663,7 +618,6 @@ body {
   line-height: 1;
   color: var(--ink-faint);
 }
-.tool.is-active .mm { color: #fff; }
 /* Удаление разметки: обводка красным, заливки нет даже во взведённом виде —
    по дизайн-системе разрушительное действие никогда не заливается. */
 .tool-danger { color: var(--status-danger); }
@@ -674,111 +628,22 @@ body {
 }
 .tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
-/*
-  Метка оговорки в верхней панели: бейдж дизайн-системы — моноширинный, pill,
-  заливка 14% от своего цвета. Нейтральная, пока говорить не о чем; жёлтая,
-  когда объём ужат или геометрии нет. Снимка она не касается: подпись поверх
-  анатомии закрывала на телефоне половину экрана.
-*/
-.chip-btn {
-  appearance: none;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 30vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--tint-hover);
-  color: var(--ink-dim);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
+.toolbar { background: #11151d; border-top: 1px solid var(--line); }
+.toolbar-pill, .planes-pill { background: #1c222c; box-shadow: none; }
+.plane-tab:not(.is-active) { color: #bcc6d4; }
+.plane-tab.is-active { background: #394353; }
+@media (max-width: 360px) {
+  .viewer-brand { gap: 6px; font-size: 1.125rem; }
+  .brand-icon { width: 26px; height: 26px; }
+  .topbar { gap: 6px; padding-inline: 8px; }
 }
-.chip-btn:hover { background: var(--tint-active); color: var(--ink); }
-.chip-btn.is-warn { background: rgba(242, 193, 78, .14); color: #F6D686; }
-
-/* ─── Формы ─────────────────────────────────────────────────────────────── */
-
-.center-note {
-  margin: auto;
-  display: grid;
-  gap: 8px;
-  justify-items: center;
-  padding: 24px;
-  text-align: center;
-}
-
-.field { display: grid; gap: 6px; }
-.field-name { color: var(--ink-dim); font-size: 14px; }
-
-.field input {
-  appearance: none;
-  min-height: var(--tap);
-  padding: 11px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 11px;
-  background: rgba(0, 0, 0, .25);
-  color: var(--ink);
-  /* 16px обязателен: при меньшем размере Safari на iPhone масштабирует всю
-     страницу, как только палец попадает в поле. */
-  font: inherit;
-  font-size: 16px;
-}
-.field input:focus {
-  outline: none;
-  border-color: var(--signal);
-}
-.field input::placeholder { color: var(--ink-faint); }
 
 /* Разрядка и заглавные — только для набранного кода: подсказка «8 символов»
    от них превращалась в «8 СИМВОЛОВ» и читалась как часть кода. */
 #login-code { letter-spacing: .12em; text-transform: uppercase; }
 #login-code::placeholder { letter-spacing: normal; text-transform: none; }
 
-.agree {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 10px;
-  align-items: start;
-  color: var(--ink-dim);
-  font-size: 14px;
-  cursor: pointer;
-}
-.agree input {
-  width: 20px;
-  height: 20px;
-  margin: 1px 0 0;
-  accent-color: var(--signal);
-}
-.agree a { color: var(--signal); }
 
-.notice {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--tint-hover);
-  color: var(--ink);
-  font-size: 14px;
-}
-
-/* ─── Распаковка ────────────────────────────────────────────────────────── */
-
-/* Ширина — за вычетом полей .center-note (2 × 24). При 92vw карточка с полями
-   была шире экрана уже 413 pt, auto-поля схлопывались, и она стояла на 8 pt
-   правее центра (iPhone 16 Pro, 402 pt). */
-.open-card { width: min(calc(100vw - 48px), 380px); text-align: left; }
-
-.bar {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--tint-active);
-  overflow: hidden;
-}
 
 .bar-fill {
   height: 100%;
@@ -800,58 +665,221 @@ body {
   100% { transform: translateX(286%); }
 }
 
-/* ─── Список серий ──────────────────────────────────────────────────────── */
-
-.series { display: grid; gap: 8px; }
-
-.series-item {
-  appearance: none;
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  min-height: var(--tap);
-  padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.series-item:hover { background: var(--tint-hover); }
-.series-item.is-chosen {
-  border-color: var(--signal);
-  background: rgba(79, 156, 255, .14);
-}
-
-.series-name { font-weight: 600; }
-.series-meta { color: var(--ink-dim); font-size: 13px; font-variant-numeric: tabular-nums; }
-.series-warn { color: var(--amber); font-size: 13px; }
-
-/* ─── Поверх всего: место занято, ошибка ────────────────────────────────── */
-
+/* Диалоги. На узких экранах прокручивается только содержимое окна. */
 .sheet {
   position: fixed;
   inset: 0;
   z-index: 50;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 16px;
-  background: rgba(0, 0, 0, .55);
+  padding: calc(14px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left));
+  background: rgb(0 0 0 / 55%);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
-
+#seat-sheet { z-index: 52; }
+#error-sheet { z-index: 51; }
 .sheet-card {
-  width: 100%;
-  max-width: 420px;
+  width: min(100%, 416px);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  padding: 22px;
+  border: 1px solid var(--glass-line);
+  border-radius: 20px;
+  background: var(--dialog-bg);
+  box-shadow: var(--glass-shadow);
+  font-size: .9375rem;
+  line-height: 1.45;
+}
+.sheet-card p { margin: 12px 0 0; color: #d8dee8; }
+.sheet-card .hint { color: #b1bdcd; font-size: .875rem; }
+.sheet-card .btn { width: 100%; margin-top: 22px; }
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.25rem;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+  font-weight: 650;
+}
+.sheet-symbol { flex: none; fill: none; stroke: #ffcd79; stroke-width: 1.8; stroke-linecap: round; }
+#error-code { color: #e1e9f5; margin-left: 5px; }
+@media (max-width: 480px) {
+  .sheet-card { padding: 18px; }
+  .card-title { font-size: 1.125rem; }
+}
+
+/* В просмотрщике окна открываются под кнопками справа. На телефоне
+   используем доступную ширину, прокручивается только содержимое. */
+.viewer-sheet {
+  --inset: clamp(16px, 4vw, 22px);
+  --secondary: #b5bfce;
+  background: rgb(0 0 0 / 40%);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+/* При переключении разделов шапка остаётся под пальцем. */
+#help-sheet, #shortcuts-sheet { align-items: start; }
+@media (min-width: 721px) and (min-height: 520px) {
+  .viewer-sheet {
+    place-items: start end;
+    padding-top: calc(70px + var(--safe-top));
+    background: rgb(0 0 0 / 32%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.viewer-sheet .sheet-card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 456px);
+  padding: 0;
+  overflow: hidden;
+  background: rgb(22 27 36 / 96%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-radius: 24px;
+}
+.sheet-head, .sheet-foot {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding-inline: var(--inset);
+}
+.sheet-head { justify-content: space-between; padding-block: 10px; padding-right: 10px; }
+.sheet-head h2 { margin: 0; font-size: 1.25rem; }
+.sheet-x {
+  appearance: none;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
   display: grid;
-  gap: 12px;
-  padding: 18px;
+  place-items: center;
+  border: 6px solid transparent;
+  border-radius: 50%;
+  background: var(--tint-active) padding-box;
+  color: #d8dee8;
+  cursor: pointer;
+}
+.sheet-x:hover { background-color: rgb(255 255 255 / 17%); color: var(--ink); }
+.viewer-sheet svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sheet-x svg { width: 18px; height: 18px; stroke-width: 2.1; }
+.sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #485364 transparent;
+  padding-inline: var(--inset);
+}
+.sheet-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sheet-foot { justify-content: flex-end; padding-block: 14px 16px; }
+:is(#help-sheet, #shortcuts-sheet) .sheet-foot { border-top: 1px solid var(--line); }
+#replace-sheet .sheet-foot { padding: 20px 0 0; }
+#shortcuts-list { padding-bottom: var(--inset); }
+#shortcuts-list h3 {
+  font-size: .875rem;
+  font-weight: 600;
+  color: #90bff6;
+  margin: 16px 0 4px;
+}
+#shortcuts-list h3:first-child { margin-top: 0; }
+#shortcuts-list dl, #shortcuts-list dd { margin: 0; }
+#shortcuts-list dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 6px;
+  line-height: 1.3;
+  font-size: .875rem;
+}
+#shortcuts-list dl > div + div { border-top: 1px solid var(--line); }
+#shortcuts-list dd { display: flex; flex-wrap: wrap; justify-content: end; gap: 4px; }
+#shortcuts-list kbd {
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface-2);
+  border-radius: 6px;
+  background: var(--tint-hover);
+  font: 550 13px/22px var(--ui-font);
+  padding-inline: 7px;
+  min-width: 25px;
+  text-align: center;
+  white-space: nowrap;
+}
+#shortcuts-list p { font-size: .875rem; color: var(--secondary); }
+.sheet-foot .btn { margin: 0; width: auto; min-width: 112px; min-height: var(--tap); }
+.sheet-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  min-height: var(--tap);
+  color: #82baff;
+  text-decoration: none;
+  font-weight: 540;
+}
+.sheet-foot a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.help-switch {
+  display: flex;
+  flex: none;
+  margin: 0 var(--inset) 8px;
+  border-radius: 999px;
+  padding: 4px;
+  background: rgb(255 255 255 / 6%);
+}
+.help-switch button {
+  flex: 1 0 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  padding: 6px 10px;
+  min-height: 34px;
+  border: 0;
+  border-radius: inherit;
+  font: 550 .875rem/1.2 var(--ui-font);
+  color: var(--secondary);
+  background: transparent;
+  transition: background-color .12s, color .12s;
+}
+.help-switch button:hover { color: var(--ink); }
+.help-switch button[aria-pressed="true"] { background: #404b5e; color: #fff; }
+.help-list, .notes-details, #notes-warnings { margin: 0; padding: 0; list-style: none; }
+.help-list > * { padding-block: 8px; }
+.help-list > :not([hidden]) ~ :not([hidden]), .notes-details > div + div { border-top: 1px solid var(--line); }
+.help-row { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: center; }
+.help-ico { display: grid; place-items: center; color: #88bbff; }
+.help-ico.is-danger { color: var(--status-danger); }
+.help-ico svg { width: 23px; height: 23px; }
+.help-row b, .help-list dt { display: block; font-weight: 600; line-height: 1.3; }
+.help-text, .help-list dd { display: block; margin: 2px 0 0; color: var(--secondary); font-size: .875rem; line-height: 1.4; }
+.notes-identity { display: flex; align-items: center; gap: 12px; margin: 6px 0 20px; color: #88bbff; }
+#notes-patient { color: var(--ink); margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
+#notes-date { color: var(--secondary); font-size: .875rem; }
+.notes-details { padding-inline: 15px; background: var(--tint-hover); border-radius: 16px; font-variant-numeric: tabular-nums; }
+.notes-details > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding-block: 11px; }
+.notes-details dt { color: var(--secondary); }
+.notes-details dd { margin: 0 0 0 auto; text-align: right; font-weight: 540; }
+.notes-warning { display: flex; gap: 10px; margin-top: 16px; color: #ffcd79; font-size: .875rem; }
+.notes-warning li + li { margin-top: 8px; }
+@media (pointer: coarse) {
+  .help-switch button { min-height: var(--tap); }
+}
+@media (max-width: 400px), (max-height: 480px) {
+  .viewer-sheet { --inset: 14px; }
+  .help-switch button { padding-inline: 4px; font-size: .8125rem; }
+  .sheet-foot .btn { min-width: 96px; }
+  .sheet-head, .sheet-foot { padding-block: 8px; }
+  .sheet-head h2 { font-size: 1.125rem; }
+  .sheet-foot { padding-bottom: 10px; }
+  .notes-details { font-size: .875rem; padding-inline: 12px; }
 }
 
 code {
@@ -907,14 +935,18 @@ code {
   .layout-three .pane[data-plane="volume"] { display: none; }
 }
 
-/* Семь кнопок в ряд на телефоне: подписи под значками сжимаются, но не
-   переносятся — перенос поднимает панель и съедает высоту снимка. */
-/* На узком телефоне пилюля прокручивается по горизонтали, сохраняя цели 44px. */
 @media (max-width: 420px) {
   .toolbar, .planes { padding-left: calc(6px + var(--safe-left)); padding-right: calc(6px + var(--safe-right)); }
-  /* Кнопку не мельчим: 44px — это палец. Семь кругов на 390px помещаются. */
   .plane-tab { padding: 0 9px; font-size: 12px; gap: 5px; }
   .view-btn { padding: 4px 9px; font-size: 11px; }
+}
+/* В узком окне с мышью доступны также рука и сворачивание панели. */
+@media (max-width: 387px), (max-width: 489px) and (hover: hover) and (pointer: fine) {
+  .toolbar-pill { gap: 0; padding-inline: 2px; }
+  .tool { flex-shrink: 1; min-width: 32px; padding: 0; }
+}
+@media (max-width: 489px) and (hover: hover) and (pointer: fine) {
+  #hide-tools, .tool { flex-shrink: 1; min-width: 30px; padding: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

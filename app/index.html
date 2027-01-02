@@ -23,152 +23,246 @@ if (location.pathname === '/app/') {
   }, { once: true });
 }
 </script>
-<link rel="stylesheet" href="app.css?v=0.9.16">
+<link rel="stylesheet" href="app.css?v=1.0">
+<link rel="stylesheet" href="start.css?v=1.0">
 </head>
 <body>
 
 <!-- Пока идёт первая проверка доступа. Без этого экрана на секунду мелькает
      форма входа у врача, который уже вошёл. -->
-<section class="screen" id="screen-boot" data-screen="boot">
-  <div class="center-note">
-    <div class="wordmark brand"><img class="brand-icon" src="icon.webp" alt="" width="36" height="36">Vidi Web</div>
-    <p class="lead" id="boot-text">Проверяем доступ…</p>
-  </div>
+<section class="screen welcome" id="screen-boot" data-screen="boot">
+  <main class="flow boot-view" role="status">
+    <div class="flow-brand"><span class="start-logo" aria-hidden="true"></span>Vidi Web</div>
+    <p id="boot-text">Проверяем доступ…</p>
+  </main>
 </section>
 
 <!-- Экран входа. -->
-<section class="screen" id="screen-login" data-screen="login" hidden>
-  <div class="start">
-    <header class="start-head">
-      <div class="wordmark brand"><img class="brand-icon" src="icon.webp" alt="" width="36" height="36">Vidi Web</div>
-      <p class="lead">Ознакомительная визуализация DICOM в браузере</p>
-    </header>
-
-    <form class="card" id="login-form" novalidate>
-      <p class="notice">Vidi предназначена для ознакомительной визуализации DICOM-данных, демонстрации и обучения. Не предназначена для постановки диагноза, планирования лечения или принятия клинических решений. Измерения и виртуальные модели используются только для демонстрации.</p>
+<section class="screen welcome" id="screen-login" data-screen="login" hidden>
+  <main id="login" aria-labelledby="login-title">
+    <h1 id="login-title" tabindex="-1"><span class="start-logo" aria-hidden="true"></span>Vidi Web</h1>
+    <button type="button" id="notice-toggle" aria-expanded="false" aria-controls="purpose-notice">
+      <span>Ознакомительная визуализация DICOM в браузере</span>
+      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 7.5 5.5 5.4 5.5-5.4"/></svg>
+    </button>
+    <p class="notice" id="purpose-notice" hidden>Vidi предназначена для ознакомительной визуализации DICOM-данных, демонстрации и обучения. Не предназначена для постановки диагноза, планирования лечения или принятия клинических решений. Измерения и виртуальные модели используются только для демонстрации.</p>
+    <form id="login-form" novalidate>
       <label class="field">
-        <span class="field-name">Почта</span>
-        <input type="email" id="login-email" name="email" autocomplete="email"
-               inputmode="email" autocapitalize="none" spellcheck="false"
-               placeholder="name@example.com" required>
+        Почта
+        <span class="entry">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="4.5" width="20" height="15" rx="3.4"/><path d="m3.2 6.4 7.4 5.9a2.3 2.3 0 0 0 2.8 0l7.4-5.9"/>
+          </svg>
+          <input type="email" id="login-email" name="email" autocomplete="email"
+                 inputmode="email" autocapitalize="none" spellcheck="false"
+                 placeholder="name@example.com" required>
+        </span>
       </label>
-
       <label class="field">
-        <span class="field-name">Код доступа</span>
-        <input type="text" id="login-code" name="code" autocomplete="one-time-code"
-               autocapitalize="characters" spellcheck="false" maxlength="16"
-               placeholder="8 символов" required>
+        Код доступа
+        <span class="entry">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4.5" y="10" width="15" height="11.5" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3m-4.5 4.7v2.2"/>
+          </svg>
+          <input type="text" id="login-code" name="code" autocomplete="one-time-code"
+                 autocapitalize="characters" spellcheck="false" maxlength="16"
+                 placeholder="8 символов" required>
+        </span>
       </label>
-
       <label class="agree">
         <input type="checkbox" id="login-agree" required>
-        <span>Согласен с <a href="/oferta.html" target="_blank" rel="noopener">офертой</a>,
-          <a href="/privacy.html" target="_blank" rel="noopener">политикой конфиденциальности</a>
-          и <a href="/agreement-personal-data.html" target="_blank" rel="noopener">обработкой персональных данных</a>.</span>
+        <span>Согласен с <a href="/oferta.html" target="_blank" rel="noopener noreferrer">офертой</a>,
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer">политикой конфиденциальности</a>
+            и <a href="/agreement-personal-data.html" target="_blank" rel="noopener noreferrer">обработкой персональных данных</a>.</span>
       </label>
-
-      <button class="btn btn-primary" id="login-submit" type="submit">Войти</button>
-      <p class="notice" id="login-notice" hidden></p>
-      <p class="hint">Вход в другом браузере завершит предыдущий сеанс Vidi Web. Число смен браузера не ограничено.</p>
-      <p class="hint">Код выдаёт бот <a href="https://t.me/vidivieverbot" target="_blank" rel="noopener">@vidivieverbot</a> — тот же, что для приложения на Mac. <a href="/spravka.html" target="_blank" rel="noopener">Справка</a>.</p>
+      <p id="env-hint" role="alert" hidden></p>
+      <p id="login-notice" role="alert" hidden></p>
+      <button type="submit" id="login-submit">Войти</button>
     </form>
-
-    <div class="card" id="env-card">
-      <div class="card-title">Проверка браузера</div>
-      <dl class="rows" id="env-rows"></dl>
-      <p class="hint" id="env-hint" hidden></p>
+    <button type="button" id="login-install" data-panel="install">
+      <svg width="18" height="21" viewBox="0 0 18 22" aria-hidden="true">
+        <rect x="3" y="1.4" width="12" height="19.2" rx="3"/><path d="M7.2 3.8h3.6M7.6 18.1h2.8"/>
+      </svg>
+      <span>Как правильно использовать Vidi Web</span>
+    </button>
+    <div class="login-notes">
+      <p>Вход в другом браузере завершит предыдущий сеанс Vidi Web.</p>
+      <p>Код выдаёт бот <a href="https://t.me/vidivieverbot" target="_blank" rel="noopener noreferrer">@vidivieverbot</a> — тот же, что для приложения на Mac. <a href="/spravka.html" target="_blank" rel="noopener noreferrer">Справка</a>.</p>
     </div>
-
-    <footer class="start-foot"><span id="version-login"></span></footer>
-  </div>
+    <p class="version"><span id="version-login"></span></p>
+  </main>
 </section>
 
 <!-- Доступ закрыт: не оплачено, нет связи или сбой. -->
-<section class="screen" id="screen-blocked" data-screen="blocked" hidden>
-  <div class="start">
-    <header class="start-head">
-      <div class="wordmark brand"><img class="brand-icon" src="icon.webp" alt="" width="36" height="36">Vidi Web</div>
-    </header>
-
-    <div class="card">
-      <div class="card-title" id="blocked-title">Доступ закрыт</div>
-      <p class="notice" id="blocked-text"></p>
-      <p class="hint" id="blocked-email"></p>
-      <button class="btn btn-primary" id="blocked-retry" type="button">Проверить ещё раз</button>
-      <button class="btn" id="blocked-signout" type="button">Выйти</button>
+<section class="screen welcome" id="screen-blocked" data-screen="blocked" hidden>
+  <main class="flow blocked-view" aria-labelledby="blocked-title">
+    <div class="flow-brand"><span class="start-logo" aria-hidden="true"></span>Vidi Web</div>
+    <h1 id="blocked-title">Доступ закрыт</h1>
+    <p id="blocked-text" role="alert"></p>
+    <p id="blocked-email"></p>
+    <div class="flow-actions">
+      <button class="primary-action" id="blocked-retry" type="button">Проверить ещё раз</button>
+      <button id="blocked-signout" type="button">Выйти</button>
     </div>
-
-    <footer class="start-foot"><span id="version-blocked"></span></footer>
-  </div>
+    <p class="version" id="version-blocked"></p>
+  </main>
 </section>
 
 <!-- Вход выполнен, доступ открыт. -->
-<section class="screen" id="screen-start" data-screen="start" hidden>
-  <div class="start">
-    <header class="start-head">
-      <div class="wordmark brand"><img class="brand-icon" src="icon.webp" alt="" width="36" height="36">Vidi Web</div>
-      <p class="lead">Ознакомительная визуализация DICOM в браузере</p>
-    </header>
-
-    <div class="card">
-      <p class="notice">Vidi предназначена для ознакомительной визуализации DICOM-данных, демонстрации и обучения. Не предназначена для постановки диагноза, планирования лечения или принятия клинических решений. Измерения и виртуальные модели используются только для демонстрации.</p>
-      <button class="btn btn-primary" id="btn-open" type="button">Открыть КТ</button>
-      <!-- accept не ставим: архивы из клиник приходят с любым расширением, а
-           формат всё равно определяется по содержимому, а не по имени. -->
-      <input type="file" id="file-input" hidden>
-      <p class="hint" id="open-hint">Архив открывается на этом устройстве и никуда не отправляется.</p>
-      <p class="hint"><a href="/spravka.html" target="_blank" rel="noopener">Справка: жесты, разворот осей, измерения</a></p>
+<section class="screen welcome" id="screen-start" data-screen="start" hidden>
+  <main aria-label="Открытие КТ">
+    <h1><span class="start-logo" aria-hidden="true"></span>Vidi Web</h1>
+    <!-- Формат определяем по содержимому, включая снимки без расширения. -->
+    <input type="file" id="file-input" multiple hidden aria-label="Выбрать архив КТ или файлы DICOM">
+    <input type="file" id="folder-input" webkitdirectory multiple hidden aria-label="Выбрать папку КТ">
+    <div class="actions">
+      <button type="button" id="btn-open" title="Открыть архив ZIP, RAR, 7z или файлы DICOM">
+        <svg class="wide" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="4.5" rx="1.5"/>
+          <path d="M4 8.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5M10 12.5h4"/>
+        </svg><span>Открыть архив</span>
+      </button>
+      <button type="button" id="btn-folder" hidden>
+        <svg class="wide" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 8V6.7a2.2 2.2 0 0 1 2.2-2.2h4.5c1.5 0 2.3 2.6 3.8 2.6H20a2 2 0 0 1 2 2v8.4a2.2 2.2 0 0 1-2.2 2.2H4.2A2.2 2.2 0 0 1 2 17.5ZM2 10h20"/>
+        </svg><span>Открыть папку</span>
+      </button>
+      <button data-panel="account" aria-label="Аккаунт">
+        <svg class="wide" width="16" height="16" viewBox="0 0 22 22" aria-hidden="true">
+          <circle cx="11" cy="6.7" r="4.1"/><path d="M3 19.3c0-3.7 3.4-5.6 8-5.6s8 1.9 8 5.6Z"/>
+        </svg><span>Аккаунт</span>
+      </button>
+      <button data-panel="more" aria-label="Ещё">
+        <svg class="wide" width="14" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <circle cx="3" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="17" cy="10" r="1"/>
+        </svg><span>Ещё</span>
+      </button>
     </div>
-
-    <div class="card">
-      <dl class="rows">
-        <dt>Аккаунт</dt><dd id="account-email"></dd>
-        <dt>Подписка до</dt><dd id="account-paid"></dd>
-      </dl>
-      <button class="btn" id="btn-signout" type="button">Выйти</button>
-      <p class="hint">После выхода можно снова войти здесь или в другом браузере. Число входов и выходов не ограничено.</p>
-      <p class="notice" id="signout-notice" hidden></p>
-    </div>
-
-    <footer class="start-foot"><span id="version-start"></span></footer>
-  </div>
+    <p class="start-hint phone">
+      <svg width="16" height="18" viewBox="0 0 20 22" aria-hidden="true">
+        <rect x="3" y="9" width="14" height="11" rx="2.5"/><path d="M6 9V6a4 4 0 0 1 8 0v3m-4 4.5v2"/>
+      </svg>КТ открывается на вашем устройстве
+    </p>
+    <p class="start-hint wide">
+      <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true">
+        <rect x="2" y="2" width="16" height="16" rx="2" stroke-dasharray="3.5 2.6"/><rect x="5" y="5" width="10" height="10" rx="1" fill="currentColor" stroke="none"/>
+      </svg><span id="drop-hint">Перетащите файл КТ в окно</span>
+    </p>
+  </main>
+  <footer class="wide">
+    <p>Обратите внимание, если ваше исследование не открылось или открылось неправильно, обязательно сообщите об этом в <a href="https://t.me/vidivieverbot" rel="noopener noreferrer" target="_blank">поддержку</a>.</p>
+  </footer>
 </section>
 
-<!-- Распаковка архива. -->
-<section class="screen" id="screen-open" data-screen="open" hidden>
-  <div class="center-note">
-    <div class="card open-card">
-      <div class="card-title" id="open-title">Открываем архив</div>
-      <div class="bar"><div class="bar-fill" id="open-bar"></div></div>
-      <dl class="rows">
-        <dt id="open-found-label">Найдено снимков</dt><dd id="open-found">0</dd>
-        <dt>Прошло</dt><dd id="open-time">0 с</dd>
-      </dl>
-      <p class="hint">Архив распаковывается на этом устройстве. Не закрывайте вкладку.</p>
-      <button class="btn" id="open-cancel" type="button">Отмена</button>
-    </div>
+<dialog class="welcome" id="panel" aria-labelledby="panel-title">
+  <div class="dialog-head">
+    <h2 id="panel-title"></h2>
+    <button class="close" aria-label="Закрыть" autofocus>
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+    </button>
   </div>
+  <div id="install" data-title="Vidi Web на экране «Домой»" hidden>
+    <ol role="list">
+      <li>
+        <div>
+          <div class="from-mac wide">
+            <p>Откройте <a href="https://vidiviewer.ru/app/" target="_blank" rel="noopener noreferrer">vidiviewer.ru/app/</a> в <strong>Safari</strong> на iPhone. <span class="extra">Для быстрого перехода наведите камеру iPhone на QR‑код.</span></p>
+            <img src="iphone.png" width="132" height="132" alt="QR-код для открытия Vidi Web на iPhone">
+          </div>
+          <p class="phone">В <strong>Safari</strong> на iPhone откройте <a href="https://vidiviewer.ru/app/" target="_blank" rel="noopener noreferrer">vidiviewer.ru/app/</a>.</p>
+        </div>
+      </li>
+      <li>
+        <p>Нажмите <svg class="share" width="17" height="20" viewBox="0 0 20 24" aria-hidden="true">
+          <path d="M6.5 9H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.5M10 15V2m-4 4 4-4 4 4"/>
+        </svg> <strong>«Поделиться»</strong>.<span class="extra">Если кнопки нет на панели Safari, откройте меню страницы рядом с адресом сайта.</span></p>
+      </li>
+      <li>
+        <p>Прокрутите список и выберите <strong>«На экран „Домой“»</strong>.<span class="extra">Если пункта нет, нажмите «Редактировать действия» внизу списка и добавьте его.</span></p>
+      </li>
+      <li>
+        <p>Включите <strong>«Открыть как веб‑приложение»</strong>, если видите этот переключатель. Нажмите <strong>«Добавить»</strong>.</p>
+      </li>
+      <li>
+        <p>Откройте <strong>Vidi Web</strong> с экрана «Домой». Если появится форма входа, введите почту и код доступа.</p>
+      </li>
+    </ol>
+    <button type="button" class="finish">Готово</button>
+    <p class="source"><a href="https://support.apple.com/ru-ru/guide/iphone/iphea86e5236/ios" target="_blank" rel="noopener noreferrer">Руководство Apple для iPhone</a></p>
+  </div>
+  <div id="guide" data-title="Как открыть КТ" hidden>
+    <p>Нажмите «Открыть архив» и выберите один архив (ZIP, RAR или 7z). Этой же кнопкой можно открыть один или несколько файлов DICOM из одного исследования.</p>
+    <p id="folder-guide" hidden>Если КТ уже распакована, нажмите «Открыть папку» и выберите папку одного исследования. <span id="ios-folder-tip" hidden>В приложении «Файлы» зайдите в нужную папку и нажмите «Открыть». </span>Vidi найдёт снимки и во вложенных папках.</p>
+    <p class="wide" id="drop-guide">Файл также можно перетащить в окно браузера.</p>
+    <p>Снимки обрабатываются на этом устройстве.</p>
+    <p><a href="/spravka.html" target="_blank" rel="noopener noreferrer">Справка о жестах, развороте осей и измерениях</a></p>
+  </div>
+  <div id="account" data-title="Аккаунт" hidden>
+    <dl>
+      <div><dt>Аккаунт</dt><dd id="account-email"></dd></div>
+      <div><dt>Подписка до</dt><dd id="account-paid"></dd></div>
+    </dl>
+    <p>После выхода можно снова войти здесь или в другом браузере.</p>
+    <button class="row" id="btn-signout" type="button">Выйти</button>
+    <p id="signout-notice" role="alert" hidden></p>
+  </div>
+  <div id="more" data-title="Ещё" hidden>
+    <button class="row" data-panel="guide">Как открыть КТ</button>
+    <button class="row" data-panel="install">Как правильно использовать Vidi Web</button>
+    <button class="row" data-panel="about">О Vidi Web</button>
+  </div>
+  <div id="about" data-title="О Vidi Web" hidden>
+    <p>Vidi предназначена для ознакомительной визуализации DICOM-данных, демонстрации и обучения. Не предназначена для постановки диагноза, планирования лечения или принятия клинических решений. Измерения и виртуальные модели используются только для демонстрации.</p>
+    <p id="open-hint">Файлы открываются на этом устройстве и никуда не отправляются.</p>
+    <p id="version-start"></p>
+    <p><a href="https://t.me/vidivieverbot" target="_blank" rel="noopener noreferrer">Написать в поддержку</a></p>
+  </div>
+</dialog>
+
+<!-- Чтение исследования и построение объёма. -->
+<section class="screen welcome" id="screen-open" data-screen="open" hidden>
+  <main class="flow open-card">
+    <div class="flow-brand"><span class="start-logo" aria-hidden="true"></span>Vidi Web</div>
+    <h1 id="open-title" role="status">Открываем КТ</h1>
+    <div class="bar" role="progressbar" aria-labelledby="open-title"><div class="bar-fill" id="open-bar"></div></div>
+    <dl class="progress-stats">
+      <div><dt id="open-found-label">Найдено снимков</dt><dd id="open-found">0</dd></div>
+      <div><dt>Прошло</dt><dd id="open-time">0 с</dd></div>
+    </dl>
+    <p class="flow-hint">Снимки обрабатываются на этом устройстве. Не закрывайте вкладку.</p>
+    <button class="secondary-action" id="open-cancel" type="button">Отмена</button>
+  </main>
 </section>
 
-<!-- Что нашлось в архиве. -->
-<section class="screen" id="screen-study" data-screen="study" hidden>
-  <div class="start">
-    <header class="start-head">
-      <div class="wordmark is-name" id="study-patient">—</div>
-      <p class="lead" id="study-sub"></p>
-    </header>
+<template id="series-icon">
+  <svg class="stack-icon" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+    <path d="m14 3.5 11.5 6L14 15.5l-11.5-6zM2.5 14.2l11.5 6 11.5-6M2.5 19l11.5 6 11.5-6"/>
+  </svg>
+</template>
+<template id="check-icon">
+  <svg class="series-check" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+    <circle cx="11" cy="11" r="9.5"/><path d="m6.5 11.3 3 3 6.3-6.5"/>
+  </svg>
+</template>
 
-    <div class="card">
-      <div class="card-title">Что открыть</div>
-      <div class="series" id="series-list"></div>
-      <p class="hint" id="series-hint"></p>
+<!-- Выбор серии. Действия остаются на экране при прокрутке списка. -->
+<section class="screen welcome" id="screen-study" data-screen="study" hidden>
+  <main class="flow study-view" aria-labelledby="study-patient">
+    <div class="study-scroll">
+      <header>
+        <div class="flow-brand"><span class="start-logo" aria-hidden="true"></span>Vidi Web</div>
+        <h1 id="study-patient" dir="auto" tabindex="-1">—</h1>
+        <p id="study-sub"></p>
+      </header>
+      <h2 id="series-title">Серии исследования</h2>
+      <div id="series-list" role="group" aria-labelledby="series-title"></div>
+      <p class="flow-hint" id="series-hint"></p>
     </div>
-
-    <div class="card study-actions">
-      <button class="btn btn-primary" id="study-open" type="button">Открыть</button>
-      <button class="btn" id="study-back" type="button">Выбрать другой архив</button>
+    <div class="flow-actions study-actions">
+      <button class="primary-action" id="study-open" type="button">Открыть серию</button>
+      <button id="study-back" type="button">Другое исследование</button>
     </div>
-  </div>
+  </main>
 </section>
 
 <!-- Экран просмотра. Панели оживают, когда модуль просмотра загружен и объём
@@ -176,17 +270,23 @@ if (location.pathname === '/app/') {
 <section class="screen" id="screen-viewer" data-screen="viewer" hidden>
 
   <header class="topbar">
-    <button class="icon-btn" id="btn-back" type="button" aria-label="Назад">
+    <button class="icon-btn" id="btn-back" type="button" aria-label="Вернуться к сериям" title="Вернуться к сериям">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
-    <div class="viewer-brand" id="viewer-brand"><img class="brand-icon" src="icon.webp" alt="" width="24" height="24">Vidi Web</div>
+    <div class="viewer-brand" id="viewer-brand"><img class="brand-icon" src="start-mark.png" alt="" width="24" height="24">Vidi Web</div>
+    <button class="info-btn" id="show-tools" type="button" hidden title="Показать инструменты" aria-label="Показать инструменты" aria-controls="toolbar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M2 14h20M7 17h.2M12 17h.2M17 17h.2"/></svg>
+    </button>
+    <button class="info-btn" id="btn-shortcuts" type="button" hidden title="Сочетания клавиш" aria-haspopup="dialog" aria-controls="shortcuts-sheet" aria-label="Сочетания клавиш">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5.25 9h.1M9.75 9h.1M14.25 9h.1M18.75 9h.1M5.25 12.3h.1M9.75 12.3h.1M14.25 12.3h.1M18.75 12.3h.1M8 15.6h8"/></svg>
+    </button>
     <!-- «?» — что делают кнопки нижней панели. -->
-    <button class="info-btn" id="btn-help" type="button" aria-haspopup="dialog" aria-label="Что делают кнопки">
+    <button class="info-btn" id="btn-help" type="button" title="Управление" aria-haspopup="dialog" aria-controls="help-sheet" aria-label="Управление">
       <span class="info-mark" aria-hidden="true">?</span>
     </button>
     <!-- Имя пациента и сведения об исследовании открываются только по нажатию.
          В заголовке просмотра всегда остаётся название Vidi Web для снимка экрана. -->
-    <button class="info-btn" id="plate-badge" type="button" hidden aria-label="Сведения о пациенте и исследовании">
+    <button class="info-btn" id="plate-badge" type="button" hidden aria-haspopup="dialog" aria-controls="notes-sheet" aria-label="Сведения о пациенте и исследовании">
       <span class="info-mark" aria-hidden="true">!</span>
     </button>
   </header>
@@ -197,10 +297,18 @@ if (location.pathname === '/app/') {
     <button class="plane-tab is-active" role="tab" type="button" data-plane="axial" aria-selected="true" style="--plane: var(--plane-axial)"><span class="dot"></span>Axial</button>
     <button class="plane-tab" role="tab" type="button" data-plane="sagittal" aria-selected="false" style="--plane: var(--plane-sagittal)"><span class="dot"></span>Sagittal</button>
     <button class="plane-tab" role="tab" type="button" data-plane="coronal" aria-selected="false" style="--plane: var(--plane-coronal)"><span class="dot"></span>Coronal</button>
-    <button class="plane-tab" role="tab" type="button" data-plane="volume" aria-selected="false" style="--plane: var(--plane-neutral)"><span class="dot"></span>3D</button>
+    <button class="plane-tab" role="tab" type="button" data-plane="volume" aria-selected="false" style="--plane: var(--plane-neutral)"><span class="dot"></span><span id="volume-name">3D</span></button>
     </div>
   </nav>
 
+  <template id="expand-pane">
+    <button class="expand-pane" type="button">
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path class="expand" d="M11 3h6v6m0-6-6 6m-2 8H3v-6m0 6 6-6"/>
+        <path class="shrink" d="M17 9h-6V3m0 6 6-6M3 11h6v6m0-6-6 6"/>
+      </svg>
+    </button>
+  </template>
   <main class="grid" id="grid">
     <div class="pane is-active" data-plane="axial">
       <canvas class="pane-canvas" data-plane="axial"></canvas>
@@ -237,25 +345,53 @@ if (location.pathname === '/app/') {
     </div>
     <div class="pane" data-plane="volume">
       <canvas class="pane-canvas" data-plane="volume"></canvas>
-      <div class="plane-chip" data-plane="volume">
-        <span class="dot"></span>
-        <span class="chip-name">3D</span>
-        <b class="chip-value"></b><span class="unit"></span>
+      <div class="volume-controls">
+        <div class="plane-chip" data-plane="volume">
+          <span class="dot"></span>
+          <span class="chip-name">3D</span>
+          <b class="chip-value"></b><span class="unit"></span>
+        </div>
+        <!-- Готовые ракурсы, как на Mac: врач крутит череп пальцем, но вернуться
+             к прямому виду пальцем точно не получается. -->
+        <div class="views" id="views" hidden>
+          <button class="view-btn" type="button" data-view="front">Спереди</button>
+          <button class="view-btn" type="button" data-view="side">Сбоку</button>
+          <button class="view-btn" type="button" data-view="top">Сверху</button>
+        </div>
+        <div class="views pano-modes" id="pano-modes" role="group" aria-label="Проекция панорамы" hidden>
+          <button class="pano-btn" type="button" data-projection="mip" aria-pressed="false"
+                  title="Максимальная плотность в слое">MIP</button>
+          <button class="pano-btn" type="button" data-projection="raySum" aria-pressed="true"
+                  aria-label="Рентген (Ray Sum)" title="Рентгеновская проекция по дуге (Ray Sum)">Рентген</button>
+          <button class="pano-btn" type="button" id="pano-adjust" aria-label="Яркость и контраст панорамы"
+                  title="Яркость и контраст панорамы" aria-controls="pano-tone" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/>
+              <circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>
+            </svg>
+          </button>
+        </div>
+        <div class="pano-tone glass" id="pano-tone" role="group" aria-label="Настройки рентгеновской проекции" hidden>
+          <label for="pano-brightness">Яркость</label>
+          <input id="pano-brightness" type="range" min="-100" max="100" value="0"/>
+          <output for="pano-brightness">0</output>
+          <label for="pano-contrast">Контраст</label>
+          <input id="pano-contrast" type="range" min="-100" max="100" value="0"/>
+          <output for="pano-contrast">0</output>
+          <button class="pano-btn" id="pano-reset" type="button">Сбросить</button>
+          <button class="pano-btn" id="pano-done" type="button">Готово</button>
+        </div>
+        <button class="pane-switch" id="btn-pano" type="button" disabled>Панорама</button>
       </div>
-      <!-- Готовые ракурсы, как на Mac: врач крутит череп пальцем, но вернуться
-           к прямому виду пальцем точно не получается. -->
-      <div class="views" id="views" hidden>
-        <button class="view-btn" type="button" data-view="front">Спереди</button>
-        <button class="view-btn" type="button" data-view="side">Сбоку</button>
-        <button class="view-btn" type="button" data-view="top">Сверху</button>
-      </div>
-      <button class="pane-switch" id="btn-pano" type="button" disabled>Панорама</button>
       <div class="pane-empty">нет исследования</div>
     </div>
   </main>
 
   <div class="toolbar" id="toolbar" role="toolbar" aria-label="Инструменты">
     <div class="toolbar-pill">
+    <button id="hide-tools" class="icon-btn" type="button" hidden title="Скрыть инструменты" aria-label="Скрыть инструменты" aria-controls="toolbar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
     <!-- Сколько проекций видно: одна во весь экран или три сразу. Значок
          показывает, что будет по нажатию. -->
     <button class="tool" type="button" disabled data-tool="layout" data-target="three" aria-label="Три проекции">
@@ -264,6 +400,12 @@ if (location.pathname === '/app/') {
         <path class="lay-three" d="M4.5 12.75h15M12 12.75v6.75"/>
       </svg>
       <span class="sr-only">Проекции</span>
+    </button>
+    <button class="tool" type="button" hidden disabled data-tool="pan" aria-label="Переместить изображение" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 13V5.8a1.7 1.7 0 0 1 3.4 0v5.4-7.6a1.7 1.7 0 0 1 3.4 0v7.6-6a1.7 1.7 0 0 1 3.4 0v6.7-3.8a1.7 1.7 0 0 1 3.4 0v6.2a7.4 7.4 0 0 1-7.4 7.4h-.7c-3.5 0-5.2-1.9-6.9-4.5l-3-4.6a1.8 1.8 0 0 1 2.8-2.2L7 13Z"/>
+      </svg>
+      <span class="sr-only">Перемещение</span>
     </button>
     <button class="tool" type="button" disabled data-tool="window" aria-label="Окно">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" fill="currentColor" stroke="none"/></svg>
@@ -301,54 +443,135 @@ if (location.pathname === '/app/') {
 </section>
 
 <!-- Место занято другим устройством. Поверх всего: снимок смотрят не здесь. -->
-<div class="sheet" id="seat-sheet" hidden role="alertdialog" aria-labelledby="seat-title">
+<div class="sheet" id="seat-sheet" hidden role="alertdialog" aria-modal="true" aria-labelledby="seat-title">
   <div class="sheet-card">
-    <div class="card-title" id="seat-title">Vidi открыт в другом месте</div>
-    <p class="notice" id="seat-text"></p>
-    <p class="hint">Подписка рассчитана на одного пользователя: снимок открыт в одном месте за раз.</p>
+    <div class="card-title" id="seat-title">Перенести сеанс сюда?</div>
+    <p id="seat-text"></p>
+    <p class="hint">Подписка рассчитана на одного пользователя. Одновременно смотреть КТ можно только на одном устройстве.</p>
     <button class="btn btn-primary" id="seat-claim" type="button">Перенести сюда</button>
   </div>
 </div>
 
 <!-- Имя пациента и сведения об исследовании скрыты за круглым знаком «!»,
      чтобы они не попадали на снимок экрана просмотра. -->
-<div class="sheet" id="notes-sheet" hidden role="dialog" aria-labelledby="notes-title">
+<div class="sheet viewer-sheet" id="notes-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="notes-title">
   <div class="sheet-card">
-    <div class="card-title" id="notes-title">Пациент и исследование</div>
-    <p class="notice notes-patient" id="notes-patient"></p>
-    <p class="notice" id="notes-text"></p>
-    <button class="btn" id="notes-close" type="button">Понятно</button>
+    <header class="sheet-head">
+      <h2 class="card-title" id="notes-title">Об исследовании</h2>
+      <button class="sheet-x" id="notes-x" type="button" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div class="sheet-body" tabindex="0" role="region" aria-labelledby="notes-title">
+      <div class="notes-identity">
+        <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="7" r="4"/><path d="M4 21c0-4 3.5-6.5 8-6.5s8 2.5 8 6.5Z"/>
+        </svg>
+        <div>
+          <h3 dir="auto" id="notes-patient"></h3>
+          <span id="notes-date"></span>
+        </div>
+      </div>
+      <div id="notes-text">
+        <dl class="notes-details">
+          <div><dt>Серия</dt><dd id="notes-series" dir="auto"></dd></div>
+          <div><dt>Открыто</dt><dd id="notes-count"></dd></div>
+          <div><dt>Размер среза</dt><dd id="notes-size"></dd></div>
+          <div><dt>Размер вокселя</dt><dd id="notes-voxel"></dd></div>
+        </dl>
+        <div class="notes-warning" hidden>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10.3 4.5a2 2 0 0 1 3.4 0l8.2 14a1.8 1.8 0 0 1-1.6 2.7H3.7a1.8 1.8 0 0 1-1.6-2.7Z"/><path d="M12 9v5m0 3v.1"/>
+          </svg>
+          <ul id="notes-warnings" aria-label="Предупреждения"></ul>
+        </div>
+      </div>
+    </div>
+    <footer class="sheet-foot">
+      <button class="btn btn-primary" id="notes-close" type="button">Готово</button>
+    </footer>
   </div>
 </div>
 
 <!-- Что делают кнопки нижней панели. Строки собирает app.js из самой панели:
      значки берутся оттуда, чтобы подсказка не разошлась с кнопками. -->
-<div class="sheet" id="help-sheet" hidden role="dialog" aria-labelledby="help-title">
-  <div class="sheet-card help-card">
-    <!-- Шапка прилипает к верху: на низком экране список прокручивается, а
-         крестик остаётся под пальцем. -->
-    <div class="sheet-head">
-      <div class="card-title" id="help-title">Управление</div>
+<div class="sheet" id="replace-sheet" hidden role="alertdialog" aria-modal="true" aria-labelledby="replace-title" aria-describedby="replace-note">
+  <div class="sheet-card">
+    <h2 id="replace-title" class="card-title">Открыть другое исследование?</h2>
+    <p id="replace-note">Измерения и рисунки на текущем снимке не сохранятся.</p>
+    <div class="sheet-foot">
+      <button class="btn" id="replace-cancel" type="button">Отмена</button>
+      <button class="btn btn-primary" id="replace-open" type="button">Открыть</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet viewer-sheet" id="shortcuts-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+  <div class="sheet-card">
+    <header class="sheet-head">
+      <h2 class="card-title" id="shortcuts-title">Сочетания клавиш</h2>
+      <button class="sheet-x" id="shortcuts-x" type="button" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div class="help-switch" role="group" aria-label="Способ управления">
+      <button type="button" aria-controls="keyboard-keys" aria-pressed="true">Клавиатура</button>
+      <button type="button" aria-controls="pointer-keys" aria-pressed="false">Мышь и трекпад</button>
+    </div>
+    <div id="shortcuts-list" class="sheet-body" tabindex="0" role="region" aria-labelledby="shortcuts-title">
+      <div id="keyboard-keys"></div>
+      <div id="pointer-keys" hidden></div>
+    </div>
+    <footer class="sheet-foot">
+      <button class="btn btn-primary" id="shortcuts-close" type="button">Готово</button>
+    </footer>
+  </div>
+</div>
+
+<div class="sheet viewer-sheet" id="help-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="sheet-card">
+    <header class="sheet-head">
+      <h2 class="card-title" id="help-title">Управление</h2>
       <button class="sheet-x" id="help-x" type="button" aria-label="Закрыть">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
+    </header>
+    <div class="help-switch" role="group" aria-label="Раздел справки">
+      <button type="button" aria-controls="help-list" aria-pressed="true">Инструменты</button>
+      <button type="button" aria-controls="help-gestures" aria-pressed="false" id="help-input">Жесты</button>
+      <button type="button" aria-controls="help-panorama" aria-pressed="false" id="help-pano">Панорама</button>
     </div>
-    <ul class="help-list" id="help-list"></ul>
-    <p class="hint"><span id="help-gestures">Без инструмента: касание — перекрестие, протяжка — срезы, щипок — увеличение.</span> «Панорама» в&nbsp;углу четвёртой панели переключает 3D и&nbsp;панораму. <a href="/spravka.html" target="_blank" rel="noopener">Вся&nbsp;справка</a></p>
-    <button class="btn" id="help-close" type="button">Понятно</button>
+    <div class="sheet-body" tabindex="0" role="region" aria-labelledby="help-title">
+      <ul class="help-list" id="help-list"></ul>
+      <dl class="help-list" id="help-gestures" hidden></dl>
+      <dl class="help-list" id="help-panorama" hidden>
+        <div><dt>Открыть панораму</dt><dd>В окне 3D нажмите «Панорама». Чтобы вернуться к объёмному виду, нажмите «3D».</dd></div>
+        <div><dt>Масштаб и сдвиг</dt><dd>Разведите или сведите пальцы над панорамой. Для сдвига перетащите изображение.<span class="mouse-help"> Можно менять масштаб колесом с зажатой ⌘ или Ctrl. Двойной щелчок возвращает исходный вид.</span></dd></div>
+        <div><dt>Рентген (Ray Sum)</dt><dd>Суммирует плотности в слое. Кнопка с ползунками меняет яркость и контраст только на панораме.</dd></div>
+        <div><dt>MIP</dt><dd>Показывает максимальную плотность в слое.</dd></div>
+        <div><dt>Толщина слоя</dt><dd>Нажимайте на значок двух линий внизу, чтобы переключаться между 25, 10, 5 и 1,5 мм.</dd></div>
+      </dl>
+    </div>
+    <footer class="sheet-foot">
+      <a href="/spravka.html" target="_blank" rel="noopener">Вся справка<svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg></a>
+      <button class="btn btn-primary" id="help-close" type="button">Готово</button>
+    </footer>
   </div>
 </div>
 
 <!-- Сообщение об ошибке. На экран выводится код; наружу ничего не отправляется. -->
-<div class="sheet" id="error-sheet" hidden role="alertdialog" aria-labelledby="error-title">
+<div class="sheet" id="error-sheet" hidden role="alertdialog" aria-modal="true" aria-labelledby="error-title">
   <div class="sheet-card">
-    <div class="card-title" id="error-title">Не получилось</div>
-    <p class="notice" id="error-text"></p>
-    <p class="hint">Код ошибки <code id="error-code"></code>. Назовите его в поддержке — он не содержит данных пациента.</p>
-    <button class="btn" id="error-close" type="button">Понятно</button>
+    <div class="card-title" id="error-title">
+      <svg class="sheet-symbol" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.6"/><path d="M12 7.5v5.3m0 3.5v.1"/></svg>
+      <span id="error-heading">Ошибка Vidi Web</span>
+    </div>
+    <p id="error-text"></p>
+    <p class="hint">Код для поддержки <code id="error-code"></code></p>
+    <button class="btn btn-primary" id="error-close" type="button">Понятно</button>
   </div>
 </div>
 
-<script type="module" src="app.js?v=0.9.18"></script>
+<script type="module" src="app.js?v=1.0"></script>
 </body>
 </html>

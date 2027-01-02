@@ -1,6 +1,6 @@
 // PS3.5 A.5 и A.4.13. RFC 1951 без заголовка zlib. Данные с диска
 // поступают синхронно, в том числе внутри FS.close у 7-Zip.
-import { invalid } from './frames.js?v=0.9.18';
+import { invalid } from './frames.js?v=1.0';
 
 const CHUNK = 65536;
 const MAX_HEADER = 32 * 1024 * 1024;
@@ -8,7 +8,7 @@ let wasm;
 export async function prepareInflate() {
   if (wasm) return;
   try {
-    const { default: create } = await import('./vendor/dicom/inflate.js?v=0.9.18');
+    const { default: create } = await import('./vendor/dicom/inflate.js?v=1.0');
     wasm = await create({ print() {}, printErr() {} });
   } catch {
     // Недоступность этого модуля не должна ломать открытие обычных КТ.

@@ -1,4 +1,4 @@
-// Распаковка архива КТ в браузере без загрузки его в память целиком.
+// Чтение архива или папки КТ в браузере без загрузки всего исследования в память.
 //
 // ZIP читает zip.js — кусками через BlobReader, распаковка встроенным
 // DecompressionStream. Всё остальное (RAR, RAR5, 7z, tar, gz) — 7-Zip в WASM:
@@ -25,9 +25,9 @@
 
 import './vendor/zip.min.js';
 import SevenZip from './vendor/7zz.es6.js';
-import { NNTDisks, nntKind } from './nnt.js?v=0.9.16';
-import { codecFor, decodedFrames, loadCodecs, normalizeStored, prepareInflate } from './codecs.js?v=0.9.18';
-import { readDicomHeader } from './dicom.js?v=0.9.18';
+import { NNTDisks, nntKind } from './nnt.js?v=1.0';
+import { codecFor, decodedFrames, loadCodecs, normalizeStored, prepareInflate } from './codecs.js?v=1.0';
+import { readDicomHeader } from './dicom.js?v=1.0';
 
 const zip = globalThis.zip;
 zip.configure({ useWebWorkers: false });
@@ -218,7 +218,8 @@ class Sink {
 
 // Учёт одного файла. Возвращает вложенный архив, чтобы разобрать его после
 // текущего: рекурсия внутри callMain 7-Zip невозможна.
-function account({ kind, size, bytes }, archive, path) {
+function account(item, archive, path) {
+  const { kind, size, bytes } = item;
   if (kind === 'unknown') disks.skipped(archive, path);
   if (size === 0) return null;
   stats.files++;
@@ -226,8 +227,8 @@ function account({ kind, size, bytes }, archive, path) {
   if (size > stats.largestFile) stats.largestFile = size;
   if (stats.firstFileMs === null) stats.firstFileMs = performance.now() - stats.startedAt;
   if (bytes) {
-    stats.keptBytes += size;
-    if (size > stats.largestKept) stats.largestKept = size;
+    stats.keptBytes += bytes.length;
+    if (bytes.length > stats.largestKept) stats.largestKept = bytes.length;
   }
   if (kind.startsWith('nnt-')) {
     if (kind === 'nnt-slice') stats.nnt++;
@@ -237,7 +238,7 @@ function account({ kind, size, bytes }, archive, path) {
   if (kind === 'dicom') {
     stats.dicom++;
     stats.dicomBytes += size;
-    handleDicom(bytes, size);
+    handleDicom(item);
     return null;
   }
   if (isArchive(kind)) {
@@ -255,20 +256,22 @@ function newStudy() {
   return { patientName: '', patientID: '', studyDate: '', studyUID: '', series: new Map() };
 }
 
+const differs = (a, b) => a && b && a !== b;
+const comparableName = s => s.replace(/[\s^]+/g, ' ').trim().toUpperCase();
+
 /**
  * Заголовок прочитан — данные снимка больше не нужны. Ссылку на bytes здесь не
  * сохраняем: как только функция вернулась, распакованный файл освобождается.
  */
-function handleDicom(bytes, size) {
+function handleDicom({ bytes, size, header, source }) {
   if (!bytes || bytes.length === 0) return;
-  if (fill) { fillSlice(bytes, size); return; }
   // 7-Zip может закрыть поток раньше времени; тогда «найден снимок» было бы
-  // неправдой, и такой файл в опись не идёт.
-  if (bytes.length < size) { stats.truncated++; return; }
+  // неправдой. У обычного файла на диске пока прочитан только заголовок.
+  if (!source && bytes.length < size) { stats.truncated++; return; }
 
   let h;
   try {
-    h = readDicomHeader(bytes);
+    h = header ?? readDicomHeader(bytes);
   } catch (e) {
     if (e?.message === 'codec-unavailable' || e?.message === 'compressed-invalid') {
       study.readError = e.message;
@@ -279,6 +282,17 @@ function handleDicom(bytes, size) {
   // Оглавление архива или файл проекта просмотрщика — не срез: в опись они не
   // идут и тревоги не вызывают.
   if (h.service) { stats.indexFiles++; return; }
+
+  // На диске могут лежать соседние исследования. Экран выбора серии
+  // показывает одно имя и одну дату. Не приписываем их другим снимкам,
+  // даже если у них совпали SeriesInstanceUID или SOPInstanceUID.
+  if (stats.format === 'folder') {
+    if (differs(study.studyUID, h.studyUID) || differs(study.patientID, h.patientID) ||
+        differs(study.studyDate, h.studyDate) ||
+        differs(comparableName(study.patientName), comparableName(h.patientName))) {
+      throw new Error('folder-mixed');
+    }
+  }
 
   // Не разворачиваем ошибочный Number of Frames в миллионы записей.
   if (h.frames > 65536 || (h.encapsulated && h.frames > h.pixelLength / 8)) {
@@ -291,6 +305,7 @@ function handleDicom(bytes, size) {
   if (!study.patientID && h.patientID) study.patientID = h.patientID;
   if (!study.studyDate && h.studyDate) study.studyDate = h.studyDate;
   if (!study.studyUID && h.studyUID) study.studyUID = h.studyUID;
+  if (fill) { fillSlice(bytes, h, size, source); return; }
 
   // Серия без UID — своя на файл: склеивать такие в одну значит смешать
   // снимки разных исследований.
@@ -435,11 +450,7 @@ function startFill(plan) {
 const SHORT_TOLERANCE = 16;
 
 /** Кладёт пиксели одного файла в объём: один срез или все кадры многокадрового. */
-function fillSlice(bytes, size) {
-  if (bytes.length < size) { stats.truncated++; return; }
-  let h;
-  try { h = readDicomHeader(bytes); } catch (e) { h = null; }
-  if (!h || h.service) return;
+function fillSlice(bytes, h, size, source) {
   if ((h.seriesUID || 'no-uid-' + stats.dicom) !== fill.seriesUID) return;
 
   // Ошибка внутри FS.close была бы перехвачена 7-Zip и стала бы ARC-4.
@@ -462,7 +473,7 @@ function fillSlice(bytes, size) {
   const usable = h.rows === fill.rows && h.columns === fill.columns &&
     h.bitsAllocated === 16 && h.samples === 1 && !h.compressed && !h.encapsulated && h.pixelAt > 0;
   // Сколько байт пикселей реально лежит в файле после начала элемента.
-  const avail = Math.max(0, bytes.length - h.pixelAt);
+  const avail = Math.max(0, size - h.pixelAt);
 
   for (let f = 0; f < frames; f++) {
     const at = fill.index.get(frames > 1 ? frameKey(h, f) : sliceKey(h));
@@ -479,7 +490,11 @@ function fillSlice(bytes, size) {
     const k = at / fill.stepZ;
     if (k >= fill.out.d) continue;
 
-    let src = sourceView(bytes, h.pixelAt + offset, h.rows * h.columns, h.bigEndian, have);
+    // В папке несжатый многокадровый DICOM можно читать по одному кадру,
+    // включая случай, когда исходный файл больше доступной памяти.
+    const start = h.pixelAt + offset;
+    const frame = source ? folderBytes(source, start, start + have) : bytes;
+    let src = sourceView(frame, source ? 0 : start, h.rows * h.columns, h.bigEndian, have);
     // В смешанных сериях применяем одинаковое расширение знака ко всем кадрам.
     if (fill.compressed && h.bitsStored > 0 && h.bitsStored < 16) {
       src = src.slice();
@@ -980,6 +995,68 @@ async function readAny(source, depth) {
   return readWith7z(source, depth, kind);
 }
 
+// Выбранные File доступны обоим проходам. Читаем только нужный диапазон,
+// путь и системные сообщения об ошибках чтения на страницу не отправляем.
+function folderBytes(file, start, end) {
+  const before = performance.now();
+  let bytes;
+  try {
+    bytes = readRange(file, start, end);
+  } catch (e) {
+    throw new Error(e instanceof RangeError ? '7z:memory' : 'folder-read');
+  }
+  if (bytes.length !== Math.min(end, file.size) - start) throw new Error('folder-read');
+  stats.readCalls++;
+  stats.readBytes += bytes.length;
+  stats.readMs += performance.now() - before;
+  return bytes;
+}
+
+function folderItem(file, path) {
+  const size = file.size;
+  let bytes = folderBytes(file, 0, 65536);
+  const kind = nntKind(path, bytes) || detect(bytes);
+  if (kind === 'dicom') {
+    // У большинства срезов заголовок умещается в первые 64 КБ. У Enhanced
+    // CT список положений бывает длиннее. Незаконченный заголовок нельзя
+    // принять за полный, пока не найден сам элемент Pixel Data.
+    while (bytes.length < size) {
+      let header;
+      try { header = readDicomHeader(bytes); } catch { /* дочитаем */ }
+      if (header?.directory) return { kind, size, bytes, header, source: file };
+      if (header?.pixelAt) {
+        // Декодеру сжатой серии во втором проходе нужны все фрагменты.
+        if (fill && header.compressed && (!header.seriesUID || header.seriesUID === fill.seriesUID)) break;
+        if (header.encapsulated) header.pixelLength = size - header.pixelAt;
+        return { kind, size, bytes, header, source: file };
+      }
+      if (bytes.length >= 32 * 1024 * 1024) break;
+      bytes = folderBytes(file, 0, Math.min(bytes.length * 4, 32 * 1024 * 1024));
+    }
+  } else if (kind.startsWith('nnt-')) {
+    if (size > MAX_NNT_FILE) return { kind, size, bytes: null };
+  } else {
+    // Архивы рядом со срезами могут содержать другие исследования.
+    // Для их открытия пользователь отдельно выбирает сам архив.
+    return { kind: 'unknown', size };
+  }
+  if (bytes.length < size) bytes = folderBytes(file, 0, size);
+  return { kind, size, bytes };
+}
+
+function readFolder(entries) {
+  stats.format = 'folder';
+  stats.entriesTotal = entries.length;
+  stats.archiveBytes = entries.reduce((sum, entry) => sum + entry.file.size, 0);
+  const archive = ++disks.archive;
+  post('progress');
+  for (const { file, path } of entries) {
+    account(folderItem(file, path), archive, path);
+    stats.topDone++;
+    tick();
+  }
+}
+
 self.onmessage = async ({ data }) => {
   stats = newStats();
   study = newStudy();
@@ -996,7 +1073,8 @@ self.onmessage = async ({ data }) => {
       startFill(data.fill);
       fill.modules = await loadCodecs(data.fill.codecs ?? []);
     }
-    await readAny(data.file, 0);
+    if (Array.isArray(data.file)) readFolder(data.file);
+    else await readAny(data.file, 0);
     if (study.readError) throw new Error(study.readError);
     stats.nnt = disks.finish(study, fill);
     if (fill) {

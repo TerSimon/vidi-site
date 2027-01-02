@@ -1,8 +1,8 @@
 // Декодер выбирается только по Transfer Syntax UID. Все кодеки работают
 // локально в Worker, возвращают исходные значения без окна и преобразования в RGB.
-import { invalid, endMarker, encapsulatedFrames, decodeRLE } from './frames.js?v=0.9.18';
-import { deflatedFrames, inflateFrame } from './deflate.js?v=0.9.18';
-export { prepareInflate } from './deflate.js?v=0.9.18';
+import { invalid, endMarker, encapsulatedFrames, decodeRLE } from './frames.js?v=1.0';
+import { deflatedFrames, inflateFrame } from './deflate.js?v=1.0';
+export { prepareInflate } from './deflate.js?v=1.0';
 
 const prefix = '1.2.840.10008.1.2.';
 const syntax = new Map([
@@ -44,15 +44,15 @@ export async function loadCodecs(names) {
   const modules = {};
   const options = () => ({
     print() {}, printErr() {},
-    locateFile: name => new URL('./vendor/dicom/' + name + '?v=0.9.18', import.meta.url).href,
+    locateFile: name => new URL('./vendor/dicom/' + name + '?v=1.0', import.meta.url).href,
   });
   try {
     if (names.includes('frames')) {
-      const { default: create } = await import('./vendor/dicom/frames.js?v=0.9.18');
+      const { default: create } = await import('./vendor/dicom/frames.js?v=1.0');
       modules.frames = await create(options());
     }
     if (names.includes('jxl')) {
-      const { default: create } = await import('./vendor/dicom/jxl.js?v=0.9.18');
+      const { default: create } = await import('./vendor/dicom/jxl.js?v=1.0');
       modules.jxl = await create(options());
     }
   } catch {
